@@ -87,3 +87,25 @@ def test_la_facture_dealerconnect_ne_part_jamais_au_client():
         assert "dealer_invoice" not in source and "dealer-invoice" not in source, path
     got = q.build(request(vehicle_info={"brand": "Ram", "invoice": {"cost": 91724}, "net_cost": 91724}), SENDER)
     assert "91" + " " + "724" not in got and "91724" not in got
+
+
+FULL = {**SENDER, "email": "conseiller@exemple.test", "photo": "https://img.test/p.jpg", "logo": "https://img.test/l.png"}
+
+
+def test_logo_a_gauche_conseiller_a_droite_avant_la_banniere():
+    got = q.build(request(), FULL)
+    marks = ["https://img.test/l.png", "Conseiller Essai", 'href="tel:4185550100"',
+             'href="mailto:conseiller@exemple.test"', "https://img.test/p.jpg", f"cid:{q.LOGO_CID}"]
+    places = [got.index(m) for m in marks]
+    assert places == sorted(places)
+
+
+def test_sans_photo_ni_logo_le_nom_de_la_concession():
+    got = q.identity_html(SENDER)
+    assert "<img" not in got and "Concession Essai" in got
+    assert q.identity_html({}) == ""
+
+
+def test_image_douteuse_refusee():
+    for bad in ("http://x.test/a.jpg", "javascript:alert(1)", 'https://x.test/"onerror="a', "https://a@x.test/a"):
+        assert "<img" not in q.identity_html({**FULL, "photo": bad, "logo": bad}), bad

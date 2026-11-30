@@ -563,7 +563,7 @@ Les dossiers d'eTradeValue (reprise, prix du directeur `prix_reprise`, montant d
 
 `services/quote_email.py` batit le courriel (fonctions pures, tableaux et styles en ligne, tout
 est echappe) ; logo `backend/assets/etradevalue.jpg` joint (CID) ; concession, conseiller et
-telephone du compte eTradeValue. L'echange (marque, modele, serie, couleur, km, valeur, solde)
+telephone du compte eTradeValue ; en-tete : logo de la concession, photo, telephone et courriel du conseiller (portes par le billet). L'echange (marque, modele, serie, couleur, km, valeur, solde)
 vient de l'evaluation (`trade` du contact) : `frontend/utils/tradeVehicle.ts` l'affiche dans le
 calcul, le texto, la feuille imprimee et le courriel, seulement si la soumission porte le nom du
 client de l'evaluation. Le Window Sticker va au client ; la facture DealerConnect (coutant),

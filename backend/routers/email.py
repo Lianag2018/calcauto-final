@@ -150,7 +150,9 @@ async def send_calculation_email(request: SendCalculationEmailRequest, authoriza
                     # copie va à son vrai courriel (jamais à l'adresse fictive du compte).
                     sender_info = {"dealer": user.get("etv_dealer_name") or sender_info["dealer"],
                                    "phone": user.get("etv_phone") or sender_info["phone"],
-                                   "name": user.get("etv_name") or user.get("name") or ""}
+                                   "name": user.get("etv_name") or user.get("name") or "",
+                                   "photo": user.get("etv_photo"), "logo": user.get("etv_dealer_logo"),
+                                   "email": (mail_sender(user) or {}).get("copy") or ""}
                     sender = mail_sender(user)
                     if sender:
                         sender_name = sender["name"]

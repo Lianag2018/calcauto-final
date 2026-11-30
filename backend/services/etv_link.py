@@ -70,7 +70,14 @@ def verify_ticket(ticket: str, now: Optional[float] = None) -> Dict[str, Any]:
             "name": str(payload.get("name") or username).strip()[:80] or username,
             "email": _real_email(payload.get("email")),
             "dealer_name": _display(payload.get("dealer_name"), 60),
-            "phone": _phone(payload.get("phone"))}
+            "phone": _phone(payload.get("phone")),
+            "photo": image_url(payload.get("photo")), "dealer_logo": image_url(payload.get("dealer_logo"))}
+
+
+def image_url(value) -> str:
+    """Adresse https d'une image à afficher dans un courriel ; vide si douteuse."""
+    url = str(value or "").strip()
+    return url if len(url) <= 600 and re.fullmatch(r"https://[^\s<>\"'\\@]+", url) else ""
 
 
 def _display(value, limit: int) -> str:
@@ -96,7 +103,7 @@ def _phone(value) -> str:
 # Champs du profil eTradeValue gardés sur le compte. Le jumelage d'un compte existant
 # recopie exactement cette liste : un champ ajouté ici suit partout.
 ETV_PROFILE_KEYS = ("dealer_slug", "etv_username", "etv_role", "etv_name", "etv_email",
-                    "etv_dealer_name", "etv_phone")
+                    "etv_dealer_name", "etv_phone", "etv_photo", "etv_dealer_logo")
 
 
 def etv_profile_fields(identity) -> dict:
@@ -104,7 +111,8 @@ def etv_profile_fields(identity) -> dict:
     return {"dealer_slug": identity["dealer_slug"], "etv_username": identity["username"],
             "etv_role": identity["role"], "etv_name": identity.get("name") or "",
             "etv_email": identity.get("email") or "", "etv_dealer_name": identity.get("dealer_name") or "",
-            "etv_phone": identity.get("phone") or ""}
+            "etv_phone": identity.get("phone") or "",
+            "etv_photo": identity.get("photo") or "", "etv_dealer_logo": identity.get("dealer_logo") or ""}
 
 
 def mail_sender(user):

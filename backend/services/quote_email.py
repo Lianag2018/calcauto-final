@@ -6,6 +6,7 @@ Tout texte reçu est échappé.
 import html
 from typing import Any, Dict, List, Optional
 
+from services.etv_link import image_url
 from services.submission_sheet import listing_link_html
 from services.window_sticker import generate_window_sticker_html
 
@@ -144,6 +145,29 @@ def rates_html(rates: Dict[str, Any], term: int, has_option1: bool, has_option2:
     return table(out)
 
 
+def identity_html(sender: Dict[str, Any]) -> str:
+    """En-tête : logo de la concession à gauche, photo et coordonnées du conseiller à droite."""
+    dealer, name = esc(sender.get("dealer")), esc(sender.get("name"))
+    logo, photo = esc(image_url(sender.get("logo"))), esc(image_url(sender.get("photo")))
+    phone, mail = esc(sender.get("phone")), esc(sender.get("email"))
+    left = (f'<img src="{logo}" width="150" alt="{dealer}" style="display:block;width:100%;max-width:150px;height:auto;'
+            f'border:0;{SERIF}font-size:17px;color:{INK};">' if logo
+            else f'<div style="{SERIF}font-size:18px;color:{INK};">{dealer}</div>')
+    link = f"color:{MUTED};text-decoration:none;"
+    digits = "".join(c for c in str(sender.get("phone") or "") if c.isdigit() or c == "+")
+    lines = [f'<div style="font-size:14px;font-weight:700;color:{INK};">{name}</div>' if name else "",
+             f'<div><a href="tel:{digits}" style="{link}">{phone}</a></div>' if digits else "",
+             f'<div style="word-break:break-all;"><a href="mailto:{mail}" style="{link}">{mail}</a></div>' if mail else ""]
+    picture = (f'<td width="56" valign="middle" style="padding-left:10px;"><img src="{photo}" width="56" height="56" alt="" '
+               f'style="display:block;width:56px;height:56px;border-radius:28px;border:2px solid {GOLD};object-fit:cover;"></td>'
+               if photo else "")
+    if not dealer and not logo and not any(lines):
+        return ""
+    return (f'<tr><td style="padding:16px 18px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>'
+            f'<td width="38%" valign="middle">{left}</td><td align="right" valign="middle" style="padding-left:8px;{FONT}'
+            f'font-size:12px;line-height:18px;color:{MUTED};">{"".join(lines)}</td>{picture}</tr></table></td></tr>')
+
+
 def build(request: Any, sender: Dict[str, Any], vin: str = "", sticker_images: Optional[list] = None,
           sticker_url: Optional[str] = None, sticker_pdf: Optional[bytes] = None) -> str:
     vehicle, calc, fees = request.vehicle_info or {}, request.calculation_results or {}, request.fees or {}
@@ -204,6 +228,7 @@ def build(request: Any, sender: Dict[str, Any], vin: str = "", sticker_images: O
 <div style="display:none;max-height:0;overflow:hidden;">{title} · {money(main, 2)} {label.lower()}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eceae4;"><tr><td align="center" style="padding:24px 10px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#ffffff;border-radius:14px;overflow:hidden;">
+{identity_html(sender)}
 <tr><td align="center" style="background:{NAVY};"><img src="cid:{LOGO_CID}" width="620" alt="eTradeValue" style="display:block;width:100%;max-width:620px;height:auto;border:0;color:{GOLD};{SERIF}font-size:24px;"></td></tr>
 <tr><td style="background:{NAVY};border-top:3px solid {GOLD};padding:34px 32px;" align="center">
 <div style="{FONT}font-size:11px;letter-spacing:3px;color:{GOLD};text-transform:uppercase;">Votre soumission</div>
