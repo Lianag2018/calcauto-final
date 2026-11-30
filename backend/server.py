@@ -20,6 +20,7 @@ from routers.import_wizard import router as import_wizard_router
 from routers.sci import router as sci_router
 from routers.admin import router as admin_router
 from routers.etv import router as etv_router
+from routers.dealer_invoices import router as dealer_invoices_router
 
 # Create the main app
 app = FastAPI()
@@ -54,6 +55,7 @@ api_router.include_router(import_wizard_router)
 api_router.include_router(sci_router)
 api_router.include_router(admin_router)
 api_router.include_router(etv_router)
+api_router.include_router(dealer_invoices_router)
 
 # Mount the API router on the app
 app.include_router(api_router)
@@ -88,6 +90,14 @@ async def keep_imported_data_files():
         logger.warning(f"[DataStore] relecture depuis la base impossible: {e}")
     data_store.snapshot(data_dir)
     app.state.data_store_task = asyncio.create_task(data_store.watch(db, data_dir, logger))
+
+
+@app.on_event("startup")
+async def pair_invoices_every_day():
+    """Une fois par jour : factures DealerConnect jumelées aux numéros de stock Kennebec."""
+    import asyncio
+    from routers.dealer_invoices import watch_pairing
+    app.state.invoice_pairing_task = asyncio.create_task(watch_pairing())
 
 
 @app.on_event("startup")
