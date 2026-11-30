@@ -190,6 +190,8 @@ Contient :
 | PUT | `/api/programs/reorder` | Reordonnement des programmes (admin) |
 | GET/POST | `/api/inventory` | Gestion de l'inventaire vehiculaire |
 | POST | `/api/inventory/shared/dealerconnect` | Recoit la liste complete de DealerConnect (cle de veille ; `dry_run` pour un essai a blanc) |
+| POST | `/api/dealer-invoices` | Depose les factures DealerConnect (zip ou PDF ; `dry_run`), admin ou directeur |
+| GET | `/api/dealer-invoices/{vin}` et `/{vin}/pdf` | Coutant, detail et PDF, admin ou directeur |
 | POST | `/api/invoice/scan` | Scanner une facture (OCR) |
 | POST | `/api/email/send` | Envoyer un calcul par email |
 | GET/POST | `/api/submissions` | Gestion des soumissions (CRM) |
@@ -332,6 +334,7 @@ La chaine de connexion est stockee dans la variable `MONGO_URL` du fichier `.env
 | `contacts` | Contacts importes | `id`, `owner_id`, `name`, `phone`, `email` |
 | `inventory` | Vehicules en stock | `id`, `owner_id`, `stock_no`, `vin`, `brand`, `model`, `msrp`, `status` |
 | `dealerconnect_vehicles` | Liste complete de DealerConnect : en stock, en route, en construction (remplacee en entier a chaque releve) | `owner_id`, `vin`, `year`, `model_code`, `status`, `stage`, `paint`, `interior`, `paint_name`, `interior_name`, `package` |
+| `dealer_invoices` | Facture DealerConnect (POC) par NIV : coutant, lignes, PDF | `owner_id`, `vin`, `msrp`, `cost`, `lines`, `printed_at`, `pdf` |
 | `vehicle_options` | Options/equipements | `stock_no`, `product_code`, `description`, `amount` |
 | `window_stickers` | Window Stickers caches | `vin`, `data`, `images` |
 | `parsing_metrics` | Metriques de scan OCR | `owner_id`, `vin`, `score`, `status`, `duration_sec` |
@@ -606,6 +609,18 @@ choisi, avec son programme. Aucun appel serveur de plus.
 Limites connues : le numero de stock et le prix n'existent pas dans DealerConnect ;
 l'envoi de la liste se fait encore a la main depuis le Mac (pas de releve automatique) ;
 le remplacement (suppression puis insertion) n'est pas une transaction.
+
+### Flux des factures DealerConnect (coutant)
+
+Ecran Inventaire (admin ou directeur) -> bouton « Deposer les factures » -> essai a blanc,
+accord, puis `POST /api/dealer-invoices`. `services/dealer_invoices.py` lit chaque PDF par
+position (sans OCR) ; une facture est rangee seulement si ses lignes egalent le total, au
+PDSF comme au coutant (FWP). Un PDF « Vue POC » de plusieurs vehicules est decoupe. Le nom
+du client n'est pas extrait, mais le PDF peut le porter : coutant, detail et PDF ne sont
+donnes qu'a l'admin et au directeur de la concession (`can_see_cost`). Le paiement n'en
+depend pas. Meme depot : code et couleur corriges sur la fiche de meme NIV. Une impression
+plus ancienne ne remplace jamais une plus recente. Limite : les prix d'une POC sont
+provisoires ; la facture finale fait foi.
 
 ### Flux de l'import de programmes
 ```

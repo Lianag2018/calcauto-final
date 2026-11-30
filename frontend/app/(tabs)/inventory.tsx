@@ -24,6 +24,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { API_URL } from '../../utils/api';
+import DealerInvoiceModal from '../../components/DealerInvoiceModal';
 
 interface InventoryVehicle {
   id: string;
@@ -47,6 +48,8 @@ interface InventoryVehicle {
   color: string;
   model_code?: string;
   shared?: boolean;
+  // Coûtant de la facture DealerConnect : envoyé seulement à l'admin et au directeur
+  invoice?: { cost: number; msrp: number; printed_at: string };
 }
 
 interface InventoryStats {
@@ -87,6 +90,8 @@ export default function InventoryScreen() {
   const [filter, setFilter] = useState<'tous' | 'neuf' | 'occasion'>('tous');
   const [statusFilter, setStatusFilter] = useState<'tous' | 'disponible' | 'réservé' | 'vendu'>('tous');
   const [searchQuery, setSearchQuery] = useState('');
+  const [invoiceOf, setInvoiceOf] = useState<InventoryVehicle | null>(null);
+  const [importing, setImporting] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -230,6 +235,45 @@ export default function InventoryScreen() {
     };
     loadHierarchy();
   }, []);
+
+  // Dépose les factures DealerConnect (zip ou PDF « Vue POC ») : essai à blanc, accord, puis écriture
+  const importInvoices = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.zip,.pdf,application/zip,application/pdf';
+    input.multiple = true;
+    input.onchange = async (e: any) => {
+      const files = Array.from(e.target.files || []) as File[];
+      if (!files.length) return;
+      setImporting(true);
+      try {
+        const token = await getToken();
+        const send = async (dryRun: boolean) => {
+          const form = new FormData();
+          files.forEach((f) => form.append('files', f));
+          const res = await axios.post(`${API_URL}/api/dealer-invoices?dry_run=${dryRun}`, form, {
+            headers: { Authorization: `Bearer ${token}` }, timeout: 180000 });
+          return res.data;
+        };
+        const plan = await send(true);
+        const refused = plan.refused.map((r: any) => `${r.file} : ${r.reason}`).slice(0, 10).join('\n');
+        const text = `${plan.read} facture(s) lue(s), ${plan.with_stock} avec une fiche, ${plan.without_stock} sans fiche.\n`
+          + `${plan.corrections.length} code(s) ou couleur(s) à corriger.\n${plan.refused.length} refusée(s).\n${refused}`;
+        if (!plan.read) {
+          alert(text);
+        } else if (window.confirm(`${text}\n\nRanger dans l'inventaire ?`)) {
+          const done = await send(false);
+          alert(`${done.read} facture(s) lue(s) et rangée(s), ${done.refused.length} refusée(s).`);
+          fetchData();
+        }
+      } catch (error: any) {
+        alert(error.response?.data?.detail || 'Les factures n\'ont pas pu être lues');
+      } finally {
+        setImporting(false);
+      }
+    };
+    input.click();
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -965,6 +1009,14 @@ export default function InventoryScreen() {
         </View>
       </View>
 
+      {item.invoice && (
+        <TouchableOpacity onPress={() => setInvoiceOf(item)} testID={`inv-invoice-${item.stock_no}`}>
+          <Text style={[styles.vehicleVin, { color: '#e6c65a' }]}>
+            Facture : coûtant {formatPrice(item.invoice.cost)} · voir le détail
+          </Text>
+        </TouchableOpacity>
+      )}
+
       <View style={styles.cardActions}>
         <TouchableOpacity
           style={[styles.actionBtn, item.status === 'disponible' && styles.actionBtnActive]}
@@ -1008,9 +1060,20 @@ export default function InventoryScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {invoiceOf && (
+        <DealerInvoiceModal vin={invoiceOf.vin} stock={invoiceOf.stock_no} getToken={getToken}
+          onClose={() => setInvoiceOf(null)} />
+      )}
       <View style={styles.header}>
         <Text style={styles.title}>Inventaire</Text>
         <View style={styles.headerButtons}>
+          {canEditIdentity && Platform.OS === 'web' && (
+            <TouchableOpacity style={styles.scanButton} onPress={importInvoices} disabled={importing}
+              accessibilityLabel="Déposer les factures DealerConnect" testID="import-invoices-button">
+              {importing ? <ActivityIndicator color="#07090e" />
+                : <Ionicons name="document-attach" size={22} color="#07090e" />}
+            </TouchableOpacity>
+          )}
           <TouchableOpacity 
             style={styles.scanButton} 
             onPress={() => setShowScanModal(true)}

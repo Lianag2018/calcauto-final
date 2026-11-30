@@ -287,6 +287,11 @@ async def get_inventory(
         await _add_dealerconnect(vehicles, user, type, status, year, brand)
     except Exception as e:
         logger.warning(f"Liste DealerConnect indisponible: {e}")
+    try:
+        from routers.dealer_invoices import attach_costs
+        await attach_costs(vehicles, user)
+    except Exception as e:
+        logger.warning(f"Factures DealerConnect indisponibles: {e}")
     for vehicle in vehicles:
         vehicle["shared"] = vehicle.get("owner_id") == SHARED_OWNER
         if not vehicle.get("trim"):
