@@ -119,6 +119,7 @@ class DB:
     def __init__(self):
         self.inventory = Table([{"owner_id": SHARED_OWNER, "stock_no": "46093", "vin": vin(), "model_code": "DJ7L91", "color": ""}])
         self.inventory_overrides, self.dealer_invoices = Table(), Table()
+        self.settings, self.dealerconnect_vehicles = Table(), Table()
 
 
 DIRECTOR = {"id": "d", "etv_role": "directeur", "dealer_slug": "kennebec"}
@@ -179,3 +180,48 @@ def test_directeur_voit_le_cout_et_le_pdf(base):
     assert cards[0]["invoice"]["cost"] == 81435 and "invoice" not in cards[1]
     answer = run(route.get_invoice_pdf(vin(), "x"))
     assert parse(answer.body)["vin"] == vin() and "no-store" in answer.headers["cache-control"]
+
+
+# ---------- jumelage aux numéros de stock ----------
+def pair(invoice, shared=(), listed=()):
+    got = di.pairings([{"vin": vin(), **invoice}], list(shared), list(listed))
+    return (got[0]["stock_no"], got[0]["stage"]) if got else None
+
+
+@pytest.mark.parametrize("invoice,shared,listed,expected", [
+    ({"status": "KZ - Libéré"}, [{"vin": vin(), "stock_no": "46093"}], [], ("46093", "en_stock")),
+    ({"status": "KZ - Libéré"}, [], [{"vin": vin(), "stage": "en_route"}], ("", "en_route")),
+    ({"status": "D - Usine"}, [], [], ("", "en_construction")),
+    ({"status": "C - Commande"}, [], [], ("", "commande")),
+    ({"status": "KZ - Libéré"}, [], [], ("", "inconnu")),
+    ({"status": "KZ"}, [{"vin": vin(), "stock_no": "DC-TG000001"}, {"vin": vin(2), "stock_no": "1"}], [], ("", "inconnu")),
+    ({"status": "KZ"}, [{"vin": vin(), "stock_no": "1", "last_synced_at": "2026-11-01"},
+                        {"vin": vin(), "stock_no": "2", "last_synced_at": "2026-11-30"}], [], ("2", "en_stock"))])
+def test_jumelage(invoice, shared, listed, expected):
+    assert pair(invoice, shared, listed) == expected
+
+
+def test_un_numero_attribue_n_est_jamais_efface():
+    assert pair({"status": "KZ", "stock_no": "46093", "stage": "en_stock"}) is None
+
+
+def test_jumelage_une_fois_par_jour_et_des_que_le_stock_parait(base):
+    db, _ = base
+    db.inventory.docs = []
+    send(pdf())
+    assert db.dealer_invoices.docs[0]["stock_no"] == ""
+    assert run(route.daily_pairing("2026-11-30")) is True
+    db.inventory.docs = [{"owner_id": SHARED_OWNER, "stock_no": "47008", "vin": vin()}]
+    assert run(route.daily_pairing("2026-11-30")) is False
+    assert db.dealer_invoices.docs[0]["stock_no"] == ""
+    assert run(route.daily_pairing("2026-12-01")) is True
+    assert db.dealer_invoices.docs[0]["stock_no"] == "47008"
+    got = run(route.list_invoices("x"))
+    assert (got["total"], got["without_stock"], got["last_check"]) == (1, 0, "2026-12-01")
+
+
+@pytest.mark.parametrize("user", REFUSED)
+def test_liste_refusee(base, user):
+    base[1]["user"] = user
+    with pytest.raises(HTTPException):
+        run(route.list_invoices("x"))

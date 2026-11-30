@@ -92,6 +92,28 @@ export default function InventoryScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [invoiceOf, setInvoiceOf] = useState<InventoryVehicle | null>(null);
   const [importing, setImporting] = useState(false);
+  const [invoiceList, setInvoiceList] = useState<any>(null);
+
+  // Factures DealerConnect sans numéro de stock Kennebec (admin et directeur)
+  const loadInvoiceList = async () => {
+    if (!canEditIdentity) return;
+    try {
+      const token = await getToken();
+      const res = await axios.get(`${API_URL}/api/dealer-invoices`, { headers: { Authorization: `Bearer ${token}` } });
+      setInvoiceList(res.data);
+    } catch {
+      setInvoiceList(null);
+    }
+  };
+  useEffect(() => { loadInvoiceList(); }, [canEditIdentity]);
+
+  const showUnpaired = () => {
+    const names: Record<string, string> = { en_stock: 'En stock', en_route: 'En route', en_construction: 'En construction', commande: 'Commandé' };
+    const lines = (invoiceList?.invoices || []).filter((i: any) => !i.stock_no)
+      .map((i: any) => `${i.vin.slice(-8)} · ${i.year} ${i.vehicle} · ${names[i.stage] || 'Étape inconnue'}`);
+    const text = lines.join('\n') || 'Toutes les factures ont un numéro de stock.';
+    Platform.OS === 'web' ? alert(text) : Alert.alert('Factures sans numéro de stock', text);
+  };
 
   // Form state
   const [formData, setFormData] = useState({
@@ -265,6 +287,7 @@ export default function InventoryScreen() {
           const done = await send(false);
           alert(`${done.read} facture(s) lue(s) et rangée(s), ${done.refused.length} refusée(s).`);
           fetchData();
+          loadInvoiceList();
         }
       } catch (error: any) {
         alert(error.response?.data?.detail || 'Les factures n\'ont pas pu être lues');
@@ -1110,6 +1133,14 @@ export default function InventoryScreen() {
             <Text style={styles.statLabel}>Vendu</Text>
           </View>
         </View>
+      )}
+
+      {!!invoiceList?.total && (
+        <TouchableOpacity onPress={showUnpaired} style={{ paddingHorizontal: 16, paddingBottom: 8 }} testID="invoices-unpaired">
+          <Text style={{ color: invoiceList.without_stock ? '#FFB347' : '#9aa3b1', fontSize: 13 }}>
+            {invoiceList.total} factures · {invoiceList.without_stock} sans numéro de stock{invoiceList.last_check ? ` · vérifié le ${invoiceList.last_check}` : ''}
+          </Text>
+        </TouchableOpacity>
       )}
 
       <View style={styles.searchContainer}>

@@ -93,6 +93,14 @@ async def keep_imported_data_files():
 
 
 @app.on_event("startup")
+async def pair_invoices_every_day():
+    """Une fois par jour : factures DealerConnect jumelées aux numéros de stock Kennebec."""
+    import asyncio
+    from routers.dealer_invoices import watch_pairing
+    app.state.invoice_pairing_task = asyncio.create_task(watch_pairing())
+
+
+@app.on_event("startup")
 async def close_demo_entry():
     """27 nov. 2026 : l'ancien compte démo (administrateur sans mot de passe) est fermé."""
     try:

@@ -200,3 +200,36 @@ def code_entries(invoices: List[Dict[str, Any]], shared: List[Dict[str, Any]]) -
             entry["color"] = f"{invoice['paint']} {invoice['interior']}"
         out.append(entry)
     return out
+
+
+def pairings(invoices: List[Dict[str, Any]], shared: List[Dict[str, Any]],
+             listed: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """Numéro de stock Kennebec et étape de chaque facture, par NIV exact.
+
+    Un numéro déjà attribué n'est jamais effacé (véhicule vendu, sorti du site). Deux
+    numéros pour le même NIV : celui que le site a montré le plus récemment.
+    """
+    from services.dealerconnect_inventory import EN_STOCK, INCONNU, stage
+    stocks: Dict[str, Tuple[str, str]] = {}
+    for vehicle in shared:
+        vin, stock = str(vehicle.get("vin") or "").strip().upper(), str(vehicle.get("stock_no") or "").strip()
+        if not vin or not stock or stock.startswith("DC-"):
+            continue
+        seen = str(vehicle.get("last_synced_at") or "")
+        if vin not in stocks or seen > stocks[vin][0]:
+            stocks[vin] = (seen, stock)
+    stages = {str(r.get("vin") or "").upper(): r.get("stage") for r in listed}
+    changes = []
+    for invoice in invoices:
+        vin = invoice["vin"]
+        stock = stocks.get(vin, ("", ""))[1] or str(invoice.get("stock_no") or "")
+        step = stages.get(vin)
+        if not step or step == INCONNU:
+            # « KZ » dit seulement facturé : en stock ou en route, la facture ne le sait pas.
+            status = str(invoice.get("status") or "").split("-")[0].strip()
+            step = EN_STOCK if vin in stocks else (INCONNU if status.startswith("KZ") else stage(status))
+        if step == INCONNU and invoice.get("stage"):
+            step = invoice["stage"]
+        if stock != str(invoice.get("stock_no") or "") or step != invoice.get("stage"):
+            changes.append({"vin": vin, "stock_no": stock, "stage": step})
+    return changes

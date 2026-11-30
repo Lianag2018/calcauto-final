@@ -620,7 +620,11 @@ du client n'est pas extrait, mais le PDF peut le porter : coutant, detail et PDF
 donnes qu'a l'admin et au directeur de la concession (`can_see_cost`). Le paiement n'en
 depend pas. Meme depot : code et couleur corriges sur la fiche de meme NIV. Une impression
 plus ancienne ne remplace jamais une plus recente. Limite : les prix d'une POC sont
-provisoires ; la facture finale fait foi.
+provisoires ; la facture finale fait foi. Une fois par jour (tache au demarrage du serveur, jour
+fait garde dans `settings`), et a chaque depot, `pair_with_stock` attribue par NIV exact le numero
+de stock Kennebec et l'etape (en stock, en route, en construction, commande) ; un numero attribue
+n'est jamais efface. `GET /api/dealer-invoices` liste celles sans numero. Si le serveur dort toute
+la journee, le jumelage se fait a son reveil.
 
 ### Flux de l'import de programmes
 ```
