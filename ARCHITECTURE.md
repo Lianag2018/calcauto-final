@@ -282,7 +282,7 @@ Gere tout le cycle d'authentification :
 Configure les 4 onglets de l'application :
 1. **Calcul** (`index.tsx`) - Calculateur de financement
 2. **Inventaire** (`inventory.tsx`) - Gestion du stock
-3. **CRM** (`clients.tsx`) - Clients et soumissions
+3. **CRM** (`clients.tsx`) - Clients et soumissions. Le cadre « Relier mon compte » est DANS la liste, apres les contacts (30 nov. 2026) : fixe au-dessus, il cachait les contacts sur cellulaire.
 4. **Admin** (`admin.tsx`) - Administration (visible uniquement pour les admins)
 
 #### `app/(tabs)/index.tsx` - Calculateur principal

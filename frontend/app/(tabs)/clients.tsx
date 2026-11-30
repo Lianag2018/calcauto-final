@@ -1173,6 +1173,42 @@ export default function ClientsScreen() {
           </TouchableOpacity>
         ))
       )}
+      {/* Dans la liste, après les contacts : fixe au-dessus, ce cadre ne laissait plus de place
+          aux contacts sur un cellulaire (30 nov. 2026). */}
+      {canLinkAccount && (
+        <View style={styles.linkBox} data-testid="etv-link-account">
+          <Text style={styles.dossierTag}>{lang === 'fr' ? 'Vous avez déjà un compte CalcAuto ?' : 'Already have a CalcAuto account?'}</Text>
+          <Text style={styles.dossierLine}>
+            {lang === 'fr'
+              ? 'Reliez-le une seule fois : vos contacts et vos soumissions apparaîtront ici avec vos évaluations.'
+              : 'Link it once: your contacts and quotes will appear here with your appraisals.'}
+          </Text>
+          <TextInput
+            style={styles.linkInput}
+            placeholder={lang === 'fr' ? 'Courriel du compte CalcAuto' : 'CalcAuto account email'}
+            placeholderTextColor="#8a93a1"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            value={linkEmail}
+            onChangeText={setLinkEmail}
+            data-testid="etv-link-email"
+          />
+          <TextInput
+            style={styles.linkInput}
+            placeholder={lang === 'fr' ? 'Mot de passe CalcAuto' : 'CalcAuto password'}
+            placeholderTextColor="#8a93a1"
+            secureTextEntry
+            value={linkPassword}
+            onChangeText={setLinkPassword}
+            onSubmitEditing={submitLink}
+            data-testid="etv-link-password"
+          />
+          {!!linkError && <Text style={styles.linkError}>{linkError}</Text>}
+          <TouchableOpacity style={[styles.dossierBtn, linkBusy && { opacity: 0.6 }]} onPress={submitLink} disabled={linkBusy} data-testid="etv-link-submit">
+            <Text style={styles.dossierBtnText}>{linkBusy ? (lang === 'fr' ? 'Un instant…' : 'One moment…') : (lang === 'fr' ? 'Relier mon compte' : 'Link my account')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
       <View style={{ height: 100 }} />
     </ScrollView>
   );
@@ -1835,40 +1871,6 @@ export default function ClientsScreen() {
       </View>
 
       {/* Tab Content */}
-      {canLinkAccount && activeTab === 'clients' && (
-        <View style={styles.linkBox} data-testid="etv-link-account">
-          <Text style={styles.dossierTag}>{lang === 'fr' ? 'Vous avez déjà un compte CalcAuto ?' : 'Already have a CalcAuto account?'}</Text>
-          <Text style={styles.dossierLine}>
-            {lang === 'fr'
-              ? 'Reliez-le une seule fois : vos contacts et vos soumissions apparaîtront ici avec vos évaluations.'
-              : 'Link it once: your contacts and quotes will appear here with your appraisals.'}
-          </Text>
-          <TextInput
-            style={styles.linkInput}
-            placeholder={lang === 'fr' ? 'Courriel du compte CalcAuto' : 'CalcAuto account email'}
-            placeholderTextColor="#8a93a1"
-            autoCapitalize="none"
-            keyboardType="email-address"
-            value={linkEmail}
-            onChangeText={setLinkEmail}
-            data-testid="etv-link-email"
-          />
-          <TextInput
-            style={styles.linkInput}
-            placeholder={lang === 'fr' ? 'Mot de passe CalcAuto' : 'CalcAuto password'}
-            placeholderTextColor="#8a93a1"
-            secureTextEntry
-            value={linkPassword}
-            onChangeText={setLinkPassword}
-            onSubmitEditing={submitLink}
-            data-testid="etv-link-password"
-          />
-          {!!linkError && <Text style={styles.linkError}>{linkError}</Text>}
-          <TouchableOpacity style={[styles.dossierBtn, linkBusy && { opacity: 0.6 }]} onPress={submitLink} disabled={linkBusy} data-testid="etv-link-submit">
-            <Text style={styles.dossierBtnText}>{linkBusy ? (lang === 'fr' ? 'Un instant…' : 'One moment…') : (lang === 'fr' ? 'Relier mon compte' : 'Link my account')}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
       {activeTab === 'clients' && renderClientsTab()}
       {activeTab === 'reminders' && renderRemindersTab()}
       {activeTab === 'offers' && renderOffersTab()}
