@@ -15,6 +15,7 @@ export interface DossierTrade {
   model?: string;
   trim?: string;
   vin?: string;
+  color?: string;
   km?: number | null;
   value?: number | null;
   balance_owed?: number | null;
@@ -236,7 +237,7 @@ export interface UsedQuote {
   rate: number;
   payment: number;
   frequency: 'monthly' | 'biweekly' | 'weekly';
-  tradeValue?: number;
+  trade?: string[];
   advisorName?: string;
   listingUrl?: string;
   stickerUrl?: string;
@@ -281,7 +282,8 @@ export const usedQuoteSms = (q: UsedQuote): string => {
     q.stock ? `${fr ? 'Inventaire' : 'Stock'} #${q.stock}` : '',
     q.km ? `${q.km.toLocaleString('fr-CA')} km` : '',
     `${fr ? 'Prix' : 'Price'} : ${cad(q.price)}`,
-    q.tradeValue ? `${fr ? 'Votre échange' : 'Your trade-in'} : ${cad(q.tradeValue)}` : '',
+    '',
+    ...(q.trade || []),
     '',
     `${fr ? 'Paiement' : 'Payment'} ${every} : ${cad(q.payment, 2)}`,
     `${q.term} ${fr ? 'mois à' : 'months at'} ${String(q.rate).replace('.', fr ? ',' : '.')} %`,

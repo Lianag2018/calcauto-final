@@ -607,6 +607,16 @@ Limites connues : le numero de stock et le prix n'existent pas dans DealerConnec
 l'envoi de la liste se fait encore a la main depuis le Mac (pas de releve automatique) ;
 le remplacement (suppression puis insertion) n'est pas une transaction.
 
+### Courriel de soumission et vehicule echange
+
+`services/quote_email.py` batit le courriel (fonctions pures, tableaux et styles en ligne, tout
+est echappe) ; logo `backend/assets/etradevalue.jpg` joint (CID) ; concession, conseiller et
+telephone du compte eTradeValue. L'echange (marque, modele, serie, couleur, km, valeur, solde)
+vient de l'evaluation (`trade` du contact) : `frontend/utils/tradeVehicle.ts` l'affiche dans le
+calcul, le texto, la feuille imprimee et le courriel, seulement si la soumission porte le nom du
+client de l'evaluation. Le Window Sticker va au client ; la facture DealerConnect (coutant),
+jamais : verrouille par `tests/test_courriel_soumission.py`.
+
 ### Flux de l'import de programmes
 ```
 1. L'admin televerse un PDF (Retail ou Residuel)

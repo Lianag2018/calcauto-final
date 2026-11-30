@@ -29,9 +29,10 @@ import html2canvas from 'html2canvas';
 // Import components and i18n
 import { AnimatedSplashScreen } from '../../components/AnimatedSplashScreen';
 import { GaugeMark } from '../../components/GaugeMark';
-import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, tradeDetail, dossierFeeForMode, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
+import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
+import { TradeInfo, tradeFacts, tradeForClient, tradeFromDossier, tradeSmsLines } from '../../utils/tradeVehicle';
 import { STAGE_COLORS, colorLabel, searchInventory, stageLabel, stockLabel } from '../../utils/vehicleCard';
 import { cashDownNote, cashDownOnSelect, defaultCashDown } from '../../utils/defaultCashDown';
 import { LanguageSelector } from '../../components/LanguageSelector';
@@ -71,6 +72,8 @@ const monthNames = {
 // Prix de départ d'un véhicule neuf : le PDSF, jamais le prix du site déjà réduit.
 const newVehicleBasePrice = (vehicle: any): number =>
   Number(vehicle?.calc_price ?? Math.max(Number(vehicle?.msrp) || 0, Number(vehicle?.asking_price) || 0)) || 0;
+
+const escTrade = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -321,7 +324,7 @@ export default function HomeScreen() {
   const [fraisDivers, setFraisDivers] = useState('');
   const fraisAutres = otherFees(assurancePareBrise, fraisDivers);
   // Reprise du dossier eTradeValue chargé : décrite dans la section Échange.
-  const [tradeInfo, setTradeInfo] = useState<{ client: string; vehicle: string } | null>(null);
+  const [tradeInfo, setTradeInfo] = useState<TradeInfo | null>(null);
   
   // Échange
   const [prixEchange, setPrixEchange] = useState('');
@@ -723,6 +726,8 @@ export default function HomeScreen() {
         setFraisDivers(s.fraisDivers !== undefined ? s.fraisDivers : '');
         if (s.prixEchange !== undefined) setPrixEchange(s.prixEchange);
         if (s.montantDuEchange !== undefined) setMontantDuEchange(s.montantDuEchange);
+        // Soumission sans échange décrit : celui du dossier précédent ne doit pas rester.
+        setTradeInfo(s.tradeInfo || null);
         if (s.accessories) setAccessories(s.accessories);
         if (s.leaseRabaisConcess !== undefined) setLeaseRabaisConcess(s.leaseRabaisConcess);
         if (s.leasePdsf !== undefined) setLeasePdsf(s.leasePdsf);
@@ -1062,7 +1067,7 @@ export default function HomeScreen() {
     setClientEmail(d.email);
     setPrixEchange(d.trade?.value ? String(Math.round(d.trade.value)) : '');
     setMontantDuEchange(d.trade?.balance_owed ? String(Math.round(d.trade.balance_owed)) : '');
-    setTradeInfo(d.trade ? { client: d.name, vehicle: tradeDetail(d) } : null);
+    setTradeInfo(tradeFromDossier(d.name, d.trade));
     const fr = lang === 'fr';
     let note = fr ? `Dossier de ${d.name} chargé.` : `${d.name}'s file loaded.`;
     if (wanted) {
@@ -1175,6 +1180,7 @@ export default function HomeScreen() {
       frequency: paymentFrequency,
       financing: payment > 0 ? { payment, term: selectedTerm, rate: (two ? localResult.option2Rate : localResult.option1Rate) || 0 } : null,
       lease: bestLease ? { payment: pick(bestLease.monthly, bestLease.biweekly, bestLease.weekly), term: leaseTerm, kmPerYear: leaseKmPerYear } : null,
+      trade: tradeSms(),
       advisorName: user?.name || undefined,
       links,
       lang,
@@ -1183,6 +1189,10 @@ export default function HomeScreen() {
 
   // Un texto envoyé devient un suivi : la soumission est enregistrée au CRM,
   // avec son rappel de relance, au nom du client du calcul.
+  // L'échange décrit, seulement si la soumission est bien au nom du même client.
+  const clientTrade = () => tradeForClient(tradeInfo, clientName);
+  const tradeSms = () => tradeSmsLines(clientTrade(), parseFloat(prixEchange) || 0, parseFloat(montantDuEchange) || 0, lang);
+
   const recordSmsFollowup = async (sentBy: 'sms' | 'print' = 'sms'): Promise<boolean> => {
     try {
       const token = await getToken();
@@ -1210,7 +1220,7 @@ export default function HomeScreen() {
           usedRate,
           ...(isUsed ? {} : { selectedProgram, checkedOffers, selectedOption, customBonusCash }),
           vehiclePrice, selectedTerm, paymentFrequency, comptantTxInclus,
-          fraisDossier, taxePneus, fraisRDPRM, assurancePareBrise, fraisDivers, prixEchange, montantDuEchange, manualVin,
+          fraisDossier, taxePneus, fraisRDPRM, assurancePareBrise, fraisDivers, prixEchange, montantDuEchange, tradeInfo: clientTrade(), manualVin,
           selectedInventory: selectedInventory ? {
             id: selectedInventory.id, stock_no: selectedInventory.stock_no, vin: selectedInventory.vin,
             type: selectedInventory.type, brand: selectedInventory.brand, model: selectedInventory.model,
@@ -1250,7 +1260,7 @@ export default function HomeScreen() {
       rate: localResult.option1Rate,
       payment: payment || 0,
       frequency: paymentFrequency,
-      tradeValue: parseFloat(prixEchange) || undefined,
+      trade: tradeSms(),
       advisorName: user?.name || undefined,
       listingUrl,
       stickerUrl: windowStickerUrl(vehicle?.brand, vehicle?.vin),
@@ -1404,6 +1414,7 @@ export default function HomeScreen() {
                 ${rdprm > 0 ? `<tr style="border-bottom:1px solid #eee;"><td style="padding:4px 0;color:#666;">Frais RDPRM</td><td style="padding:4px 0;text-align:right;">${fmt(rdprm)} $</td></tr>` : ''}
                 ${pareBrise > 0 ? `<tr style="border-bottom:1px solid #eee;"><td style="padding:4px 0;color:#666;">Assurance pare-brise</td><td style="padding:4px 0;text-align:right;">${fmt(pareBrise)} $</td></tr>` : ''}
                 ${divers > 0 ? `<tr style="border-bottom:1px solid #eee;"><td style="padding:4px 0;color:#666;">Frais divers</td><td style="padding:4px 0;text-align:right;">${fmt(divers)} $</td></tr>` : ''}
+                ${(valeurEchange > 0 || (parseFloat(montantDuEchange) || 0) > 0) ? tradeFacts(clientTrade(), lang).map(f => `<tr style="border-bottom:1px solid #eee;"><td style="padding:4px 0;color:#666;">${escTrade(f.label)}</td><td style="padding:4px 0;text-align:right;">${escTrade(f.value)}</td></tr>`).join('') : ''}
                 ${valeurEchange > 0 ? `<tr style="border-bottom:1px solid #eee;"><td style="padding:4px 0;color:#666;">Échange</td><td style="padding:4px 0;text-align:right;">-${fmt(valeurEchange)} $</td></tr>` : ''}
                 <tr><td style="padding:4px 0;color:#666;">Terme</td><td style="padding:4px 0;text-align:right;font-weight:700;">${selectedTerm} mois</td></tr>
                 <tr><td style="padding:4px 0;color:#666;">Fréquence</td><td style="padding:4px 0;text-align:right;font-weight:700;">${payLabel}</td></tr>
@@ -1931,6 +1942,7 @@ export default function HomeScreen() {
                 ${rdprm > 0 ? row('RDPRM', fmt(rdprm) + ' $') : ''}
                 ${pareBrise > 0 ? row(F ? 'Assurance pare-brise' : 'Windshield insurance', fmt2(pareBrise) + ' $') : ''}
                 ${divers > 0 ? row(F ? 'Frais divers' : 'Other fees', fmt2(divers) + ' $') : ''}
+                ${(valeurEchange > 0 || tradeOwed > 0) ? tradeFacts(clientTrade(), lang).map(f => row(esc(f.label), esc(f.value))).join('') : ''}
                 ${valeurEchange > 0 ? row(F ? "Valeur d'échange" : 'Trade-in value', '−' + fmt(valeurEchange) + ' $', 'good') : ''}
                 ${taxesChosen > 0 ? row(F ? 'Taxes (TPS + TVQ)' : 'Taxes (GST + QST)', fmt2(taxesChosen) + ' $') : ''}
                 ${tradeOwed > 0 ? row(F ? "Solde dû sur l'échange (ajouté au financement)" : 'Trade-in balance owing (added to financing)', fmt2(tradeOwed) + ' $') : ''}
@@ -3303,9 +3315,27 @@ export default function HomeScreen() {
               <View style={styles.feesSection}>
                 <Text style={styles.feesSectionTitle}>{t.exchange.title}</Text>
                 {tradeInfo && (
-                  <Text style={[styles.feeNote, { marginBottom: 8, fontSize: 13 }]} data-testid="trade-info">
-                    {lang === 'fr' ? 'Reprise de ' : 'Trade-in from '}{tradeInfo.client}{tradeInfo.vehicle ? ` : ${tradeInfo.vehicle}` : ''}
-                  </Text>
+                  <View style={{ marginBottom: 10, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#e6c65a' }} data-testid="trade-info">
+                    <Text style={{ color: '#e6c65a', fontSize: 12, fontWeight: '700', marginBottom: 4 }}>
+                      {lang === 'fr' ? 'Reprise de ' : 'Trade-in from '}{tradeInfo.client}
+                    </Text>
+                    {tradeFacts(tradeInfo, lang).map((f) => (
+                      <Text key={f.label} style={{ color: '#f4f1ea', fontSize: 14, marginTop: 2 }}>
+                        <Text style={{ color: '#9aa3b1' }}>{f.label} : </Text>{f.value}
+                      </Text>
+                    ))}
+                    {(parseFloat(prixEchange) || 0) > 0 && (
+                      <Text style={{ color: '#e6c65a', fontSize: 16, fontWeight: '700', marginTop: 6 }}>
+                        {lang === 'fr' ? 'Prix accordé : ' : 'Value: '}{formatCurrency(parseFloat(prixEchange) || 0)}
+                      </Text>
+                    )}
+                    {!clientTrade() && clientName.trim() !== '' && (
+                      <Text style={{ color: '#FFB347', fontSize: 12, marginTop: 6 }}>
+                        {lang === 'fr' ? 'Autre nom de client : ce véhicule ne sera pas décrit dans la soumission.'
+                          : 'Different client name: this vehicle will not be described in the quote.'}
+                      </Text>
+                    )}
+                  </View>
                 )}
                 <View style={styles.exchangeRow}>
                   <View style={styles.exchangeField}>
@@ -4729,6 +4759,7 @@ export default function HomeScreen() {
                             model: selectedProgram.model,
                             trim: selectedProgram.trim,
                             year: selectedProgram.year,
+                            stock_no: selectedInventory && !selectedInventory.stock_pending ? selectedInventory.stock_no : '',
                             vin: selectedInventory?.vin || (manualVin && manualVin.length === 17 ? manualVin : ''),
                           },
                           calculation_results: {
@@ -4771,6 +4802,7 @@ export default function HomeScreen() {
                             assurance_pare_brise: otherFees(assurancePareBrise, ''),
                             frais_divers: otherFees('', fraisDivers),
                           },
+                          trade_vehicle: clientTrade(),
                           trade_in: {
                             valeur_echange: parseFloat(prixEchange) || 0,
                             montant_du: parseFloat(montantDuEchange) || 0,
@@ -4903,6 +4935,7 @@ export default function HomeScreen() {
                                 fraisDivers,
                                 prixEchange,
                                 montantDuEchange,
+                                tradeInfo: clientTrade(),
                                 accessories,
                                 leaseRabaisConcess,
                                 leasePdsf,

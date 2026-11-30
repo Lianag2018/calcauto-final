@@ -244,6 +244,7 @@ def contact_from_dossier(dossier: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "model": str(trade.get("model") or "")[:60], "trim": str(trade.get("trim") or "")[:60],
             "vin": str(trade.get("vin") or "")[:20], "km": _amount(trade.get("km")),
             "value": _amount(trade.get("value")), "balance_owed": _amount(trade.get("balance_owed")),
+            "color": str(trade.get("color") or "")[:40],
         },
         "desired": desired[:5],
     }
