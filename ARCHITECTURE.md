@@ -534,6 +534,12 @@ Règle en place : Fiat 500 (tous les modèles « 500… »), 7 000 $ taxes inclu
    ou creer une soumission CRM (POST /api/submissions)
 ```
 
+### Transfert du CRM d'un conseiller qui part (30 nov. 2026)
+`POST /api/etv/transfer`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET` sur l'heure et le corps).
+`services/etv_transfer.py` : contacts, soumissions (avec leurs rappels) et offres changent de proprietaire, avec
+`transferred_from`. Rien n'est efface. Les dossiers d'evaluation d'un autre conseiller ne suivent pas. Un compte
+personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAuto sont fermees s'il est desactive.
+
 ### Flux d'une soumission envoyee par courriel vers le CRM
 
 ```
