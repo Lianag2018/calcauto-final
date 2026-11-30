@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -17,6 +17,8 @@ from services.etv_link import (ETV_PROFILE_KEYS, LinkError, account_email, etv_p
                                dossiers_request, effective_desired, followup_plan, is_calcauto_admin,
                                is_etv_only_account, link_refusal, listing_request, owns_followups, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
+
+from services import etv_transfer
 
 router = APIRouter()
 
@@ -289,3 +291,17 @@ async def calendar_file(token: str):
     items = [{**item, "trade": trade_summary(item.get("trade"))} for item in await _pending_followups(user["id"])]
     return Response(content=calendar_feed(items, _etv_web_url(), datetime.utcnow()),
                     media_type="text/calendar; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/etv/transfer")
+async def transfer_crm(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                       x_calcauto_signature: str = Header(default="")):
+    """Départ d'un conseiller : eTradeValue, qui a vérifié qui le demande, fait suivre son CRM."""
+    raw = await request.body()
+    if len(raw) > 4096:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        req = etv_transfer.verify_transfer(raw, x_calcauto_timestamp, x_calcauto_signature)
+        return {"success": True, "moved": await etv_transfer.transfer(db, req, ADMIN_EMAIL)}
+    except LinkError as err:
+        raise _http_error(err) from None
