@@ -858,6 +858,19 @@ Le tri est ecrit dans `backend/tests/conftest.py`. Aucun fichier n'est ignore en
 - A venir : contrat d'API, isolation entre concessions, calculs d'argent a la cent pres,
   fumee apres deploiement.
 
+### Regles d'affichage partagees (30 novembre 2026)
+
+`frontend/utils/display.ts`, teste par `frontend/tests/display.test.ts` :
+
+- `formatMoney` : un montant n'a jamais une seule decimale (erreur vue : « 728,6 $/mois » dans Offres).
+- `cleanModelLabel` : le nom du modele perd la note du programme (erreur vue :
+  « Jeep Cherokee (excluding Base (KMJL74)) 2026 » dans l'historique). La donnee n'est pas changee.
+- `parseServerDate` : le serveur enregistre `datetime.utcnow()` sans fuseau ; l'Admin le lisait
+  comme une heure locale (derniere connexion affichee 5 h trop tard). On lit en heure universelle.
+- `programYears` : l'onglet Ordre de l'Admin offre les annees des programmes charges
+  (il etait fige a 2026 et 2025 pendant que le Calcul offrait 2027).
+- Accents remis dans les textes de l'Admin et de l'import Excel.
+
 ---
 
-*Document mis a jour le 27 novembre 2026 pour CalcAuto AiPro*
+*Document mis a jour le 30 novembre 2026 pour CalcAuto AiPro*

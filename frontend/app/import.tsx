@@ -1215,7 +1215,7 @@ export default function ImportScreen() {
       });
 
       const data = response.data;
-      setExcelResult(`${data.updated} programmes mis a jour, ${data.corrections_saved} corrections memorisees`);
+      setExcelResult(`${data.updated} programmes mis à jour, ${data.corrections_saved} corrections mémorisées`);
     } catch (e: any) {
       setExcelResult('Erreur: ' + (e.response?.data?.detail || e.message || 'inconnu'));
     } finally {
@@ -1232,8 +1232,8 @@ export default function ImportScreen() {
       </View>
       <Text style={styles.stepTitle}>Excel final - Source de verite</Text>
       <Text style={styles.stepDescription}>
-        Importez le fichier Excel corrige. Les valeurs corrigees remplaceront les donnees actuelles
-        et seront memorisees pour les prochains imports PDF.
+        Importez le fichier Excel corrigé. Les valeurs corrigées remplaceront les données actuelles
+        et seront mémorisées pour les prochains imports PDF.
       </Text>
 
       <TouchableOpacity
@@ -1250,7 +1250,7 @@ export default function ImportScreen() {
 
       <View style={{ backgroundColor: '#111722', borderRadius: 12, padding: 20, width: '100%', marginBottom: 20 }}>
         <Text style={{ color: '#f0d879', fontSize: 16, fontWeight: '700', marginBottom: 12, textAlign: 'center' }}>
-          Importer le fichier corrige
+          Importer le fichier corrigé
         </Text>
 
         {Platform.OS === 'web' && (
@@ -1307,7 +1307,7 @@ export default function ImportScreen() {
           {'\u2022'} Col F: Consumer Cash (Opt 1, avant taxes){'\n'}
           {'\u2022'} Col N: Rabais Alt. Cash (Opt 2, avant taxes){'\n'}
           {'\u2022'} Bonus Cash = 0 sauf Fiat 500e ($5,000){'\n'}
-          {'\u2022'} Les corrections sont memorisees pour les futurs PDF
+          {'\u2022'} Les corrections sont mémorisées pour les futurs PDF
         </Text>
       </View>
 
@@ -1374,7 +1374,7 @@ export default function ImportScreen() {
           {excelImporting ? (
             <ActivityIndicator size="small" color="#07090e" />
           ) : (
-            <Text style={{ color: '#07090e', fontWeight: '700', fontSize: 15 }}>Importer Excel Lease corrige</Text>
+            <Text style={{ color: '#07090e', fontWeight: '700', fontSize: 15 }}>Importer Excel Lease corrigé</Text>
           )}
         </TouchableOpacity>
       </View>
