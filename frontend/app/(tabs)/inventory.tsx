@@ -924,9 +924,10 @@ export default function InventoryScreen() {
   };
   // ===================== End SCI Dropdown =====================
 
-  // Un clic sur le numéro de stock ouvre la facture DealerConnect (document interne).
+  // Un clic sur le numéro de stock ou le NIV ouvre la facture DealerConnect (document interne).
   const openInvoice = async (vin: string) => {
     const tab = window.open('', '_blank');
+    if (tab) tab.document.body.textContent = 'Chargement de la facture…';
     try {
       const token = await getToken();
       const { data } = await axios.get(`${API_URL}/api/inventory/facture/${encodeURIComponent(vin)}`, {
@@ -940,11 +941,14 @@ export default function InventoryScreen() {
     }
   };
 
+  const hasInvoice = (item: InventoryVehicle) =>
+    Platform.OS === 'web' && !!item.shared && item.type === 'neuf' && item.net_cost > 0;
+
   const renderVehicleCard = ({ item }: { item: InventoryVehicle }) => (
     <View style={styles.vehicleCard}>
       <View style={styles.cardHeader}>
         <TouchableOpacity style={styles.stockBadge} data-testid={`inv-facture-${item.stock_no}`}
-          disabled={Platform.OS !== 'web' || !item.shared || item.type !== 'neuf' || !(item.net_cost > 0)} onPress={() => openInvoice(item.vin)}>
+          disabled={!hasInvoice(item)} onPress={() => openInvoice(item.vin)}>
           <Text style={[styles.stockText, Platform.OS === 'web' && item.shared && item.type === 'neuf' && item.net_cost > 0 ? { textDecorationLine: 'underline' } : null]}>#{item.stock_no}</Text>
         </TouchableOpacity>
         <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
@@ -957,7 +961,11 @@ export default function InventoryScreen() {
 
       <Text style={styles.vehicleTitle}>{item.year} {item.brand} {item.model}</Text>
       {item.trim && <Text style={styles.vehicleTrim}>{item.trim}{item.body_style ? ` - ${item.body_style}` : ''}</Text>}
-      {item.vin && <Text style={styles.vehicleVin}>VIN: {item.vin}</Text>}
+      {!!item.vin && (
+        <TouchableOpacity data-testid={`inv-facture-niv-${item.stock_no}`} disabled={!hasInvoice(item)} onPress={() => openInvoice(item.vin)}>
+          <Text style={[styles.vehicleVin, hasInvoice(item) && { textDecorationLine: 'underline' }]}>VIN: {item.vin}</Text>
+        </TouchableOpacity>
+      )}
       <Text style={[styles.vehicleVin, { color: item.model_code ? '#FFB347' : '#FF6B6B' }]} data-testid={`inv-code-${item.stock_no}`}>
         Code : {item.model_code || 'à entrer'}{item.shared ? '  ·  Inventaire Kennebec' : ''}
       </Text>
