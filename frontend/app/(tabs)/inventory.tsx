@@ -24,6 +24,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { API_URL } from '../../utils/api';
+import { startingProfit } from '../../utils/profit';
 
 interface InventoryVehicle {
   id: string;
@@ -955,12 +956,12 @@ export default function InventoryScreen() {
         </View>
         <View style={styles.priceItem}>
           <Text style={styles.priceLabel}>Coût net</Text>
-          <Text style={[styles.priceValue, styles.costValue]}>{formatPrice(item.net_cost)}</Text>
+          <Text style={[styles.priceValue, styles.costValue]}>{item.net_cost > 0 ? formatPrice(item.net_cost) : '—'}</Text>
         </View>
         <View style={styles.priceItem}>
           <Text style={styles.priceLabel}>Profit pot.</Text>
           <Text style={[styles.priceValue, styles.profitValue]}>
-            {formatPrice(item.asking_price - item.net_cost)}
+            {startingProfit(item) === null ? '—' : formatPrice(startingProfit(item) || 0)}
           </Text>
         </View>
       </View>

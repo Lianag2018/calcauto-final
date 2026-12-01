@@ -839,6 +839,10 @@ A faire par Daniel dans Render (service du serveur CalcAuto) :
 Reste ouvert, note pour la suite : `/api/auth/register` accepte n'importe qui ; les jetons
 n'expirent jamais ; les mots de passe sont haches en SHA-256 sans sel.
 
+### Marge de profit (30 novembre 2026)
+
+`services/invoice_costs.py` lit le coûtant des factures dans eTradeValue (`GET /api/calcauto/coutants`, lien signé) et remplit `net_cost` dans la réponse seulement, jamais dans Mongo : comptes de Kennebec reliés, conseiller compris. Règles dans `frontend/utils/profit.ts` : neuf au PDSF du site ; rabais Stellantis et frais de dossier exclus ; sans coûtant, aucun profit affiché. La marge du deal (`DealProfit.tsx`) est au bas du calculateur, fermée par défaut, jamais dans une soumission.
+
 ### Tests automatises
 
 Le tri est ecrit dans `backend/tests/conftest.py`. Aucun fichier n'est ignore en silence.
