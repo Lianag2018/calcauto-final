@@ -364,6 +364,8 @@ class SendCalculationEmailRequest(BaseModel):
     rates_table: Dict[str, Any] = {}
     fees: Dict[str, float] = {}
     trade_in: Dict[str, float] = {}
+    # Véhicule échangé, tiré de l'évaluation (année, marque, modèle, version, série, couleur, km)
+    trade_vehicle: Optional[Dict[str, Any]] = None
     include_window_sticker: bool = True
     vin: str = ""
     lease_data: Optional[Dict[str, Any]] = None

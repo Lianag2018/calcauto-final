@@ -27,6 +27,7 @@ export type NewQuote = {
   frequency: 'monthly' | 'biweekly' | 'weekly';
   financing?: { payment: number; term: number; rate: number } | null;
   lease?: { payment: number; term: number; kmPerYear: number } | null;
+  trade?: string[];
   advisorName?: string;
   links?: string;
   lang?: string;
@@ -45,6 +46,8 @@ export const newQuoteSms = (q: NewQuote): string => {
     '',
     `${fr ? 'Votre soumission' : 'Your quote'} : ${q.vehicle}`,
     `${fr ? 'Prix' : 'Price'} : ${cad(q.price)}`,
+    '',
+    ...(q.trade || []),
     '',
     q.financing ? (fr ? 'Financement' : 'Financing') : '',
     q.financing ? `${cad(q.financing.payment, 2)} ${every}` : '',

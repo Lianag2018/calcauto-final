@@ -559,6 +559,16 @@ Les dossiers d'eTradeValue (reprise, prix du directeur `prix_reprise`, montant d
 `paiement_restant`) arrivent par `POST /api/etv/sync`, qui lit
 `kenbot-dashboard-api /api/calcauto/dossiers` a chaque ouverture du CRM.
 
+### Courriel de soumission et vehicule echange
+
+`services/quote_email.py` batit le courriel (fonctions pures, tableaux et styles en ligne, tout
+est echappe) ; logo `backend/assets/etradevalue.jpg` joint (CID) ; concession, conseiller et
+telephone du compte eTradeValue ; en-tete : logo de la concession, photo, telephone et courriel du conseiller (portes par le billet). L'echange (marque, modele, serie, couleur, km, valeur, solde)
+vient de l'evaluation (`trade` du contact) : `frontend/utils/tradeVehicle.ts` l'affiche dans le
+calcul, le texto, la feuille imprimee et le courriel, seulement si la soumission porte le nom du
+client de l'evaluation. Le Window Sticker va au client ; la facture DealerConnect (coutant),
+jamais : verrouille par `tests/test_courriel_soumission.py`.
+
 ### Flux de la liste DealerConnect vers les fiches d'inventaire
 
 Le site de la concession ne montre un vehicule qu'une fois mis en vente. DealerConnect
