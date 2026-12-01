@@ -78,3 +78,19 @@ def test_fiche_a_venir_calcule_son_profit():
     cards = dc.cards(rows, [], SHARED_OWNER, {})
     asyncio.run(ic.attach(cards, USER))
     assert (cards[0]["net_cost"], cards[0]["pdsf"], cards[0]["stock_pending"]) == (40000, 45000, True)
+
+
+@pytest.mark.parametrize("liste,facture,attendu", [
+    ("en_construction", "en_route", "en_route"), ("en_construction", "commande", "en_construction"),
+    ("en_stock", "inconnu", "en_stock"), ("inconnu", "en_stock", "en_stock")])
+def test_etape_avance_et_ne_recule_jamais(liste, facture, attendu):
+    inv = {"vin": VIN, "cost": 40000, "msrp": 45000, "stage": facture}
+    assert ic.complete([{"vin": VIN, "stage": liste}], {VIN: inv})[0]["stage"] == attendu
+
+
+def test_niv_mal_lu_corrige_sans_deuxieme_fiche():
+    from services import dealerconnect_inventory as dc
+    faux = "NIVERRONE" + VIN[-8:]
+    inv = {"vin": VIN, "cost": 40000, "msrp": 45000, "stage": "en_stock", "stock_no": ""}
+    assert [r["vin"] for r in ic.complete([{"vin": faux, "stage": "en_stock"}], {VIN: inv})] == [VIN]
+    assert dc.cards([{"vin": faux}], [VIN], SHARED_OWNER, {}) == []

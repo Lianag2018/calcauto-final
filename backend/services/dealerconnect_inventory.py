@@ -152,10 +152,12 @@ def cards(rows: Iterable[Dict[str, Any]], known_vins: Iterable[str], owner_id: s
     « DC-<8 derniers du NIV> » et `stock_pending`.
     """
     known = {str(v or "").strip().upper() for v in known_vins}
+    # Un NIV mal lu ne crée pas une deuxième fiche du même véhicule.
+    ends = {v[-8:] for v in known if len(v) == 17}
     out = []
     for row in rows:
         vin = str(row.get("vin") or "").upper()
-        if not vin or vin in known:
+        if not vin or vin in known or (len(vin) == 17 and vin[-8:] in ends):
             continue
         out.append({
             "id": f"dc-{vin}", "stock_no": f"DC-{vin[-8:]}", "stock_pending": True, "on_site": False,

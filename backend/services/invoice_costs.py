@@ -13,6 +13,7 @@ from services.etv_link import SHARED_INVENTORY_DEALER, LinkError, dossiers_reque
 from services.shared_inventory import SHARED_OWNER
 
 TTL = 300
+STEPS = {"commande": 1, "en_construction": 2, "en_route": 3, "en_stock": 4}
 _cache: Dict[Tuple[str, str], Tuple[float, Dict[str, Dict[str, Any]]]] = {}
 
 
@@ -52,10 +53,21 @@ def complete(rows: List[Dict[str, Any]], found: Dict[str, Dict[str, Any]]) -> Li
     """Liste DealerConnect complétée par les factures : un véhicule à venir absent de la
     liste est ajouté, et le PDSF de la facture prime sur celui de la liste."""
     out = []
+    by_end = {vin[-8:]: vin for vin in found}
     for row in rows:
-        invoice = found.get(str(row.get("vin") or "").upper())
-        out.append({**row, "pdsf": invoice["msrp"]} if invoice else row)
-    listed = {str(r.get("vin") or "").upper() for r in rows}
+        vin = str(row.get("vin") or "").upper()
+        # NIV mal lu dans la liste : mêmes 8 derniers caractères, la facture fait foi.
+        vin = vin if vin in found else by_end.get(vin[-8:], vin)
+        invoice = found.get(vin)
+        if not invoice:
+            out.append(row)
+            continue
+        merged = {**row, "vin": vin, "pdsf": invoice["msrp"]}
+        # Un véhicule avance : jamais de recul, et « inconnu » n'efface rien.
+        if STEPS.get(invoice.get("stage"), 0) > STEPS.get(row.get("stage"), 0):
+            merged.update(stage=invoice["stage"], status=invoice.get("status") or "")
+        out.append(merged)
+    listed = {str(r.get("vin") or "").upper() for r in out}
     for vin, inv in found.items():
         # Un numéro de stock déjà attribué : le véhicule est ou a été sur le site.
         if vin in listed or inv.get("stock_no"):
