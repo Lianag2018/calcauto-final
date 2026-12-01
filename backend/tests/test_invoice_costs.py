@@ -16,7 +16,7 @@ calls = []
 
 
 class Client:
-    status, body, fail = 200, {"costs": {VIN: 40000, "X": -1, "Y": True}}, False
+    status, body, fail = 200, {"vehicles": [{"vin": VIN, "cost": 40000, "msrp": 45000}, {"vin": "X", "cost": -1, "msrp": 5}, {"vin": "Y", "cost": True, "msrp": 5}, "z"]}, False
     def __init__(self, **_): pass
     async def __aenter__(self): return self
     async def __aexit__(self, *_): return False
@@ -43,7 +43,7 @@ def test_conseiller_de_kennebec_et_appel_signe():
     assert run(USER) == 40000 and run(USER) == 40000
     assert len(calls) == 1 and calls[0][0].endswith("/api/calcauto/coutants")
     assert calls[0][2]["X-CalcAuto-Signature"]
-    assert list(ic._cache.values())[0][1] == {VIN: 40000.0}
+    assert list(list(ic._cache.values())[0][1]) == [VIN]
 
 
 @pytest.mark.parametrize("user", [{"id": "demo"}, {**USER, "dealer_slug": "kia-thetford"}, {**USER, "etv_username": ""}])
@@ -60,3 +60,21 @@ def test_refus_ou_panne_aucun_coutant():
 
 def test_occasion_et_facture_personnelle_intactes():
     assert run(USER, type="occasion") == 5 and run(USER, owner_id="u") == 5 and not calls
+
+
+def test_vehicule_a_venir_avec_pdsf_puis_numero_du_site():
+    inv = {"vin": VIN, "cost": 40000, "msrp": 45000, "stage": "en_construction", "model_code": "AB1C23", "stock_no": ""}
+    added = ic.complete([], {VIN: inv})
+    assert [(r["vin"], r["pdsf"], r["stage"]) for r in added] == [(VIN, 45000, "en_construction")]
+    assert "cost" not in added[0]
+    listed = ic.complete([{"vin": VIN, "pdsf": 1, "stage": "en_route"}], {VIN: inv})
+    assert [(r["pdsf"], r["stage"]) for r in listed] == [(45000, "en_route")]
+    assert ic.complete([], {VIN: {**inv, "stock_no": "47001"}}) == []
+
+
+def test_fiche_a_venir_calcule_son_profit():
+    from services import dealerconnect_inventory as dc
+    rows = ic.complete([], {VIN: {"vin": VIN, "cost": 40000, "msrp": 45000, "stage": "en_route"}})
+    cards = dc.cards(rows, [], SHARED_OWNER, {})
+    asyncio.run(ic.attach(cards, USER))
+    assert (cards[0]["net_cost"], cards[0]["pdsf"], cards[0]["stock_pending"]) == (40000, 45000, True)

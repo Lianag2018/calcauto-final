@@ -88,6 +88,7 @@ async def _add_dealerconnect(vehicles: List[Dict[str, Any]], user: Dict[str, Any
     if not sees_shared_inventory(user):
         return
     rows = await db.dealerconnect_vehicles.find({"owner_id": SHARED_OWNER}, {"_id": 0}).to_list(dc.MAX_LIST)
+    rows = invoice_costs.complete(rows, await invoice_costs.invoices(user))
     if not rows:
         return
     dc.attach(vehicles, {r["vin"]: r for r in rows if r.get("vin")})
