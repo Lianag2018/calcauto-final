@@ -6,8 +6,6 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-os.environ.setdefault("MONGO_URL", "mongodb://127.0.0.1:1")
-os.environ.setdefault("DB_NAME", "t")
 
 from services import invoice_costs as ic  # noqa: E402
 from services.shared_inventory import SHARED_OWNER  # noqa: E402
@@ -24,14 +22,14 @@ class Client:
     async def __aexit__(self, *_): return False
     async def get(self, url, params, headers):
         calls.append((url, params, headers))
-        if Client.fail: raise ic.httpx.ConnectError("x")
+        if Client.fail: raise ic.NETWORK_ERROR("x")
         return type("R", (), {"status_code": Client.status, "json": lambda _s: Client.body})()
 
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     monkeypatch.setenv("CALCAUTO_LINK_SECRET", "s" * 40)
-    monkeypatch.setattr(ic.httpx, "AsyncClient", Client)
+    monkeypatch.setattr(ic, "AsyncClient", Client)
     ic._cache.clear(); calls.clear(); Client.status, Client.fail = 200, False
 
 
