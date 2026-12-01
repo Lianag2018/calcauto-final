@@ -3073,12 +3073,12 @@ export default function HomeScreen() {
               {/* Selected inventory info */}
               {selectedInventory && (
                 <View style={styles.selectedInventoryBanner}>
+                  <Ionicons name="car-sport" size={20} color="#e6c65a" />
+                  {/* Les lignes s'empilent : côte à côte, elles se superposaient sur un cellulaire */}
                   <View style={styles.selectedInventoryInfo}>
-                    <Ionicons name="car-sport" size={20} color="#e6c65a" />
                     <Text style={styles.selectedInventoryText}>
                       {selectedInventory.stock_pending ? stockLabel(selectedInventory, lang) : `Stock #${selectedInventory.stock_no}`} - {selectedInventory.year} {selectedInventory.brand} {selectedInventory.model} {selectedInventory.trim}
                     </Text>
-                  </View>
                   {(colorLabel(selectedInventory) !== '' || stageLabel(selectedInventory, lang)) && (
                     <Text style={styles.selectedInventoryVin}>
                       {[colorLabel(selectedInventory), stageLabel(selectedInventory, lang)?.text].filter(Boolean).join(' · ')}
@@ -3087,6 +3087,7 @@ export default function HomeScreen() {
                   {selectedInventory.vin && (
                     <Text style={styles.selectedInventoryVin}>VIN: {selectedInventory.vin}</Text>
                   )}
+                  </View>
                   <TouchableOpacity onPress={() => { setSelectedInventory(null); setVehiclePrice(''); setAutoFinancing(null); }}>
                     <Ionicons name="close-circle" size={22} color="#FF6B6B" />
                   </TouchableOpacity>

@@ -1411,21 +1411,18 @@ export const styles = StyleSheet.create({
     borderColor: '#e6c65a',
   },
   selectedInventoryInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
     flex: 1,
-    gap: 8,
+    minWidth: 0,
+    marginHorizontal: 8,
   },
   selectedInventoryText: {
     fontSize: 13,
     color: '#e6c65a',
-    flex: 1,
   },
   selectedInventoryVin: {
     fontSize: 11,
     color: '#9aa3b1',
     fontFamily: 'monospace',
-    marginLeft: 28,
     marginTop: 2,
   },
   // Styles Auto-financing banner
