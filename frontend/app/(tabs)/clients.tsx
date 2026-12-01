@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { cleanModelLabel, formatMoney } from '../../utils/display';
 import {
   View,
   Text,
@@ -568,7 +569,7 @@ export default function ClientsScreen() {
   };
 
   const formatDate = (dateStr: string) => new Date(dateStr).toLocaleDateString(lang === 'fr' ? 'fr-CA' : 'en-CA', { day: 'numeric', month: 'short', year: 'numeric' });
-  const formatCurrency = (amount: number) => new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'CAD', minimumFractionDigits: 0 }).format(amount);
+  const formatCurrency = formatMoney;
   
   const callContact = (phone: string) => Linking.openURL(`tel:${phone}`);
   const emailContact = (email: string) => Linking.openURL(`mailto:${email}`);
@@ -1275,7 +1276,7 @@ export default function ClientsScreen() {
                 </Text>
               </View>
               <Text style={styles.reminderVehicle}>
-                {reminder.vehicle_brand} {reminder.vehicle_model} {reminder.vehicle_year}
+                {reminder.vehicle_brand} {cleanModelLabel(reminder.vehicle_model)} {reminder.vehicle_year}
               </Text>
               <Text style={styles.reminderPayment}>
                 {formatCurrency(reminder.payment_monthly)}/{crm.months} • {reminder.term} {crm.months}
@@ -1435,7 +1436,7 @@ export default function ClientsScreen() {
               <Ionicons name="pricetag" size={22} color="#e6c65a" style={{marginRight: 10}} />
               <View style={{flex: 1}}>
                 <Text style={{color: '#f4f1ea', fontSize: 16, fontWeight: 'bold'}}>{o.client_name}</Text>
-                <Text style={{color: '#9aa3b1', fontSize: 13}}>{o.vehicle_brand} {o.vehicle_model} {o.vehicle_year}{o.vehicle_price > 0 ? ` | ${fmtCur(o.vehicle_price)}` : ''}</Text>
+                <Text style={{color: '#9aa3b1', fontSize: 13}}>{o.vehicle_brand} {cleanModelLabel(o.vehicle_model)} {o.vehicle_year}{o.vehicle_price > 0 ? ` | ${fmtCur(o.vehicle_price)}` : ''}</Text>
               </View>
               <TouchableOpacity onPress={() => setSelectedOffer(null)} style={{padding: 4}} data-testid="close-offer-modal">
                 <Ionicons name="close" size={22} color="#9aa3b1" />
@@ -1724,7 +1725,7 @@ export default function ClientsScreen() {
                 <Text style={styles.historyDate}>{formatDate(sub.submission_date)}</Text>
               </View>
               <Text style={styles.historyVehicle}>
-                {sub.vehicle_brand} {sub.vehicle_model} {sub.vehicle_year}
+                {sub.vehicle_brand} {cleanModelLabel(sub.vehicle_model)} {sub.vehicle_year}
               </Text>
               <Text style={styles.historyPayment}>
                 {formatCurrency(sub.payment_monthly)}/{crm.months} • {sub.term} {crm.months}
@@ -2164,7 +2165,7 @@ export default function ClientsScreen() {
                   <TouchableOpacity key={idx} style={styles.submissionCard} onPress={() => { setShowClientModal(false); openFollowUpModal(sub); }}>
                     <View style={styles.submissionCardRow}>
                       <View style={styles.submissionCardInfo}>
-                        <Text style={styles.submissionVehicle}>{sub.vehicle_brand} {sub.vehicle_model} {sub.vehicle_year}</Text>
+                        <Text style={styles.submissionVehicle}>{sub.vehicle_brand} {cleanModelLabel(sub.vehicle_model)} {sub.vehicle_year}</Text>
                         <Text style={styles.submissionPayment}>{formatCurrency(sub.payment_monthly)}/{crm.months}</Text>
                         <Text style={styles.submissionDate}>{formatDate(sub.submission_date)}</Text>
                       </View>

@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { parseServerDate, programYears } from '../../utils/display';
 import {
   View,
   Text,
@@ -163,7 +164,7 @@ function ExcelManager({ getToken }: { getToken: () => Promise<string> }) {
           <Text style={{ color: '#f4f1ea', fontSize: 18, fontWeight: '700', marginLeft: 10 }}>Exporter les programmes</Text>
         </View>
         <Text style={{ color: '#b9c0cc', fontSize: 13, marginBottom: 16 }}>
-          Telechargez un fichier Excel avec tous les programmes actuels. Corrigez les valeurs (Consumer Cash, taux, etc.) puis reimportez.
+          Téléchargez un fichier Excel avec tous les programmes actuels. Corrigez les valeurs (Consumer Cash, taux, etc.) puis réimportez.
         </Text>
         <TouchableOpacity
           style={{ backgroundColor: '#e6c65a', borderRadius: 8, paddingVertical: 14, alignItems: 'center' }}
@@ -176,10 +177,10 @@ function ExcelManager({ getToken }: { getToken: () => Promise<string> }) {
       <View style={{ backgroundColor: '#111722', borderRadius: 12, padding: 20, marginBottom: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
           <Ionicons name="cloud-upload-outline" size={24} color="#f0d879" />
-          <Text style={{ color: '#f4f1ea', fontSize: 18, fontWeight: '700', marginLeft: 10 }}>Importer Excel corrige</Text>
+          <Text style={{ color: '#f4f1ea', fontSize: 18, fontWeight: '700', marginLeft: 10 }}>Importer Excel corrigé</Text>
         </View>
         <Text style={{ color: '#b9c0cc', fontSize: 13, marginBottom: 16 }}>
-          Uploadez le fichier Excel corrige. Les programmes seront mis a jour avec les nouvelles valeurs. Ce fichier devient la source de verite.
+          Téléversez le fichier Excel corrigé. Les programmes seront mis à jour avec les nouvelles valeurs. Ce fichier devient la source de vérité.
         </Text>
 
         {Platform.OS === 'web' && (
@@ -203,7 +204,7 @@ function ExcelManager({ getToken }: { getToken: () => Promise<string> }) {
           {importing ? (
             <ActivityIndicator size="small" color="#07090e" />
           ) : (
-            <Text style={{ color: '#07090e', fontWeight: '700', fontSize: 16 }}>Importer le fichier corrige</Text>
+            <Text style={{ color: '#07090e', fontWeight: '700', fontSize: 16 }}>Importer le fichier corrigé</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -228,7 +229,7 @@ function ExcelManager({ getToken }: { getToken: () => Promise<string> }) {
           <Text style={{ color: '#f4f1ea', fontSize: 18, fontWeight: '700', marginLeft: 10 }}>Taux Location SCI</Text>
         </View>
         <Text style={{ color: '#b9c0cc', fontSize: 13, marginBottom: 16 }}>
-          Exportez les taux de location SCI (standard + alternatif), corrigez, puis reimportez.
+          Exportez les taux de location SCI (standard + alternatif), corrigez, puis réimportez.
         </Text>
         <TouchableOpacity
           style={{ backgroundColor: '#FF6B6B', borderRadius: 8, paddingVertical: 14, alignItems: 'center', marginBottom: 10 }}
@@ -292,7 +293,7 @@ function ExcelManager({ getToken }: { getToken: () => Promise<string> }) {
           {importing ? (
             <ActivityIndicator size="small" color="#07090e" />
           ) : (
-            <Text style={{ color: '#07090e', fontWeight: '700', fontSize: 16 }}>Importer Excel Lease corrige</Text>
+            <Text style={{ color: '#07090e', fontWeight: '700', fontSize: 16 }}>Importer Excel Lease corrigé</Text>
           )}
         </TouchableOpacity>
       </View>
@@ -300,13 +301,13 @@ function ExcelManager({ getToken }: { getToken: () => Promise<string> }) {
       <View style={{ backgroundColor: '#111722', borderRadius: 12, padding: 20, marginBottom: 40 }}>
         <Text style={{ color: '#f0d879', fontSize: 14, fontWeight: '700', marginBottom: 8 }}>Instructions</Text>
         <Text style={{ color: '#b9c0cc', fontSize: 12, lineHeight: 20 }}>
-          1. Telechargez l'Excel actuel{'\n'}
+          1. Téléchargez l'Excel actuel{'\n'}
           2. Ouvrez dans Excel/Google Sheets{'\n'}
           3. Corrigez: Consumer Cash, taux Option 1/2{'\n'}
           4. NE PAS modifier la colonne ID (programmes){'\n'}
           5. Bonus Cash = 0 (ignorer Delivery Credit){'\n'}
           6. Opt2 / Alt vide = pas d'option{'\n'}
-          7. Sauvegardez et reimportez ici{'\n'}
+          7. Sauvegardez et réimportez ici{'\n'}
           8. Apres import, tous les utilisateurs seront deconnectes
         </Text>
       </View>
@@ -347,7 +348,7 @@ function CorrectionsManager({ getToken }: { getToken: () => Promise<string> }) {
 
   const formatDate = (d: string) => {
     if (!d) return '—';
-    return new Date(d).toLocaleDateString('fr-CA', {
+    return parseServerDate(d).toLocaleDateString('fr-CA', {
       year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     });
   };
@@ -441,7 +442,7 @@ function CorrectionsManager({ getToken }: { getToken: () => Promise<string> }) {
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Ionicons name="git-compare-outline" size={24} color="#FF6B6B" />
             <Text style={{ color: '#f4f1ea', fontSize: 18, fontWeight: '700', marginLeft: 10 }}>
-              Corrections memorisees
+              Corrections mémorisées
             </Text>
           </View>
           <View style={{ backgroundColor: '#FF6B6B', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 }}>
@@ -625,7 +626,10 @@ function VehicleOrderManager({ getToken }: { getToken: () => Promise<string> }) 
   const dragOverIndex = useRef<number | null>(null);
 
   const brands = ['Tous', 'Chrysler', 'Jeep', 'Dodge', 'Ram', 'Fiat'];
-  const years = [2026, 2025];
+  const years = useMemo(() => programYears(programs), [programs]);
+  useEffect(() => {
+    if (!years.includes(selectedYear)) setSelectedYear(years[0]);
+  }, [years, selectedYear]);
 
   const fetchPrograms = useCallback(async () => {
     try {
@@ -962,7 +966,7 @@ export default function AdminScreen() {
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return 'Jamais';
-    return new Date(dateStr).toLocaleDateString('fr-CA', {
+    return parseServerDate(dateStr).toLocaleDateString('fr-CA', {
       year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     });
   };
@@ -1002,7 +1006,7 @@ export default function AdminScreen() {
         </View>
         <View style={styles.datesRow}>
           <Text style={styles.dateLabel}>Inscrit: {formatDate(item.created_at)}</Text>
-          <Text style={styles.dateLabel}>Derniere connexion: {formatDate(item.last_login)}</Text>
+          <Text style={styles.dateLabel}>Dernière connexion : {formatDate(item.last_login)}</Text>
         </View>
         {!item.is_admin && !isCurrentUser && (
           <View style={styles.actionsRow}>
@@ -1090,7 +1094,7 @@ export default function AdminScreen() {
               </View>
               <View style={styles.statsCard}>
                 <Text style={[styles.statsNumber, { color: '#FF6B6B' }]}>{stats.blocked_users}</Text>
-                <Text style={styles.statsLabel}>Bloques</Text>
+                <Text style={styles.statsLabel}>Bloqués</Text>
               </View>
               <View style={styles.statsCard}>
                 <Text style={styles.statsNumber}>{stats.total_contacts}</Text>
