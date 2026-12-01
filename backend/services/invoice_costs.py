@@ -88,3 +88,20 @@ async def attach(vehicles: List[Dict[str, Any]], user: Dict[str, Any]) -> None:
     found = await invoices(user) if shared else {}
     for vehicle in shared:
         vehicle["net_cost"] = found.get(str(vehicle.get("vin") or "").strip().upper(), {}).get("cost", 0)
+
+
+async def pdf(user: Dict[str, Any], vin: str) -> bytes:
+    """Facture PDF, demandée au clic sur le numéro de stock. Jamais gardée ici."""
+    if not may_see(user):
+        raise LinkError(403, "Réservé au personnel de Kennebec.")
+    request = dossiers_request(user)
+    base = (os.environ.get("ETV_API_URL") or "https://kenbot-dashboard-api.onrender.com").rstrip("/")
+    try:
+        async with AsyncClient(timeout=20) as client:
+            response = await client.get(f"{base}/api/calcauto/facture",
+                                        params={**request["params"], "vin": vin}, headers=request["headers"])
+    except NETWORK_ERROR:
+        raise LinkError(502, "eTradeValue ne répond pas.") from None
+    if response.status_code != 200 or not response.content.startswith(b"%PDF"):
+        raise LinkError(404 if response.status_code == 404 else 502, "Facture PDF indisponible.")
+    return response.content

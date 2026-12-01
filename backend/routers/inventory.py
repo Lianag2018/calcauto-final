@@ -527,6 +527,19 @@ async def replace_dealerconnect_list(payload: dict = Body(...), dry_run: bool = 
         result["written"] = True
     return result
 
+@router.get("/inventory/facture/{vin}")
+async def invoice_pdf(vin: str, authorization: Optional[str] = Header(None)):
+    """Facture DealerConnect d'un véhicule neuf de Kennebec (document interne)."""
+    from fastapi import Response
+    from services.etv_link import LinkError
+    user = await get_current_user(authorization)
+    try:
+        data = await invoice_costs.pdf(user, vin.strip().upper())
+    except LinkError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from None
+    return Response(data, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
+
+
 @router.put("/inventory/{stock_no}")
 async def update_inventory_vehicle(stock_no: str, update: InventoryUpdate, authorization: Optional[str] = Header(None)):
     """Met à jour un véhicule"""

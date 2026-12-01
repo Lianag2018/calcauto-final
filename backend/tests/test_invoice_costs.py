@@ -94,3 +94,22 @@ def test_niv_mal_lu_corrige_sans_deuxieme_fiche():
     inv = {"vin": VIN, "cost": 40000, "msrp": 45000, "stage": "en_stock", "stock_no": ""}
     assert [r["vin"] for r in ic.complete([{"vin": faux, "stage": "en_stock"}], {VIN: inv})] == [VIN]
     assert dc.cards([{"vin": faux}], [VIN], SHARED_OWNER, {}) == []
+
+
+def test_facture_pdf_signee_et_refusee_ailleurs(monkeypatch):
+    class Pdf(Client):
+        async def get(self, url, params, headers):
+            calls.append((url, params, headers))
+            return type("R", (), {"status_code": Client.status, "content": b"%PDF-1.4"})()
+    monkeypatch.setattr(ic, "AsyncClient", Pdf)
+    assert asyncio.run(ic.pdf(USER, VIN)) == b"%PDF-1.4"
+    assert calls[0][0].endswith("/api/calcauto/facture") and calls[0][1]["vin"] == VIN
+    for status, expected in ((404, 404), (403, 502)):
+        Client.status = status
+        with pytest.raises(ic.LinkError) as e:
+            asyncio.run(ic.pdf(USER, VIN))
+        assert e.value.status == expected
+    calls.clear()
+    with pytest.raises(ic.LinkError):
+        asyncio.run(ic.pdf({**USER, "dealer_slug": "kia-thetford"}, VIN))
+    assert not calls

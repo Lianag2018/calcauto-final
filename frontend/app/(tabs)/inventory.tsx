@@ -924,12 +924,29 @@ export default function InventoryScreen() {
   };
   // ===================== End SCI Dropdown =====================
 
+  // Un clic sur le numéro de stock ouvre la facture DealerConnect (document interne).
+  const openInvoice = async (vin: string) => {
+    const tab = window.open('', '_blank');
+    try {
+      const token = await getToken();
+      const { data } = await axios.get(`${API_URL}/api/inventory/facture/${encodeURIComponent(vin)}`, {
+        headers: { Authorization: `Bearer ${token}` }, responseType: 'blob' });
+      const url = URL.createObjectURL(data);
+      if (tab) tab.location.href = url; else window.location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e: any) {
+      if (tab) tab.close();
+      window.alert(e?.response?.status === 404 ? 'Aucune facture PDF pour ce véhicule.' : 'Facture PDF momentanément indisponible.');
+    }
+  };
+
   const renderVehicleCard = ({ item }: { item: InventoryVehicle }) => (
     <View style={styles.vehicleCard}>
       <View style={styles.cardHeader}>
-        <View style={styles.stockBadge}>
-          <Text style={styles.stockText}>#{item.stock_no}</Text>
-        </View>
+        <TouchableOpacity style={styles.stockBadge} data-testid={`inv-facture-${item.stock_no}`}
+          disabled={Platform.OS !== 'web' || !item.shared || item.type !== 'neuf' || !(item.net_cost > 0)} onPress={() => openInvoice(item.vin)}>
+          <Text style={[styles.stockText, Platform.OS === 'web' && item.shared && item.type === 'neuf' && item.net_cost > 0 ? { textDecorationLine: 'underline' } : null]}>#{item.stock_no}</Text>
+        </TouchableOpacity>
         <View style={[styles.statusBadge, { backgroundColor: getStatusColor(item.status) }]}>
           <Text style={styles.statusText}>{item.status.toUpperCase()}</Text>
         </View>
