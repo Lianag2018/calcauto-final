@@ -59,6 +59,9 @@ import { jpegToLetterPdf, blobToBase64 } from '../../utils/simplePdf';
 
 const SUBMISSIONS_KEY = 'calcauto_submissions';
 
+import { startingProfit } from '../../utils/profit';
+import { DealProfit } from '../../components/calculator/DealProfit';
+
 const translations = {
   fr: frTranslations,
   en: enTranslations,
@@ -2208,7 +2211,7 @@ export default function HomeScreen() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${userToken}`
+          'Authorization': `Bearer ${await getToken()}`
         },
         body: JSON.stringify(exportData)
       });
@@ -3016,9 +3019,9 @@ export default function HomeScreen() {
                             ? (lang === 'fr' ? 'PDSF à vérifier' : 'Check MSRP')
                             : (lang === 'fr' ? 'PDSF avant rabais' : 'MSRP before rebates')}
                         </Text>
-                        {vehicle.net_cost > 0 && (
+                        {startingProfit(vehicle) !== null && (
                           <Text style={styles.inventoryProfit}>
-                            Profit: {formatCurrency((vehicle.asking_price || vehicle.msrp) - vehicle.net_cost)}
+                            Profit: {formatCurrency(startingProfit(vehicle) || 0)}
                           </Text>
                         )}
                       </TouchableOpacity>
@@ -4372,6 +4375,18 @@ export default function HomeScreen() {
                 </View>
               )}
             </View>
+          )}
+          {selectedInventory && (
+            <DealProfit
+              key={`${selectedInventory.vin || selectedInventory.stock_no}|${clientName}`}
+              price={vehiclePrice}
+              netCost={inventoryList.find((v: any) => v.vin && v.vin === selectedInventory.vin)?.net_cost || 0}
+              discount={leaseRabaisConcess}
+              accessories={accessories.reduce((sum, a) => sum + (parseFloat(a.price) || 0), 0)}
+              tradeGiven={prixEchange}
+              lang={lang}
+              formatCurrency={formatCurrency}
+            />
           )}
         </ScrollView>
         <Modal

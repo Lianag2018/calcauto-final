@@ -17,6 +17,7 @@ from services.program_matching import describe_vehicle, match_program, is_model_
 from services.model_code_suggest import (
     trim_from_title, suggest_codes, trims_of_program, known_trims, is_known_code)
 import httpx
+from services import invoice_costs
 from services.shared_inventory import SHARED_OWNER, calc_price, drop_stale_shared
 from services.etv_link import can_edit_vehicle_identity, inventory_owners, sees_shared_inventory
 
@@ -87,6 +88,7 @@ async def _add_dealerconnect(vehicles: List[Dict[str, Any]], user: Dict[str, Any
     if not sees_shared_inventory(user):
         return
     rows = await db.dealerconnect_vehicles.find({"owner_id": SHARED_OWNER}, {"_id": 0}).to_list(dc.MAX_LIST)
+    rows = invoice_costs.complete(rows, await invoice_costs.invoices(user))
     if not rows:
         return
     dc.attach(vehicles, {r["vin"]: r for r in rows if r.get("vin")})
@@ -287,6 +289,7 @@ async def get_inventory(
         await _add_dealerconnect(vehicles, user, type, status, year, brand)
     except Exception as e:
         logger.warning(f"Liste DealerConnect indisponible: {e}")
+    await invoice_costs.attach(vehicles, user)
     for vehicle in vehicles:
         vehicle["shared"] = vehicle.get("owner_id") == SHARED_OWNER
         if not vehicle.get("trim"):
@@ -524,6 +527,19 @@ async def replace_dealerconnect_list(payload: dict = Body(...), dry_run: bool = 
         result["written"] = True
     return result
 
+@router.get("/inventory/facture/{vin}")
+async def invoice_pdf(vin: str, authorization: Optional[str] = Header(None)):
+    """Facture DealerConnect d'un véhicule neuf de Kennebec (document interne)."""
+    from fastapi import Response
+    from services.etv_link import LinkError
+    user = await get_current_user(authorization)
+    try:
+        data = await invoice_costs.pdf(user, vin.strip().upper())
+    except LinkError as e:
+        raise HTTPException(status_code=e.status, detail=e.detail) from None
+    return Response(data, media_type="application/pdf", headers={"Cache-Control": "private, no-store"})
+
+
 @router.put("/inventory/{stock_no}")
 async def update_inventory_vehicle(stock_no: str, update: InventoryUpdate, authorization: Optional[str] = Header(None)):
     """Met à jour un véhicule"""
@@ -655,6 +671,10 @@ async def get_inventory_stats(authorization: Optional[str] = Header(None)):
     neuf = count("type", "neuf")
     occasion = count("type", "occasion")
     available = [v for v in vehicles if v.get("status") == "disponible"]
+    await invoice_costs.attach(available, user)
+    # Sans coûtant, le prix entier passait pour du profit.
+    profit = sum((calc_price(v).get("calc_price") or v.get("msrp") or 0) - v["net_cost"]
+                 for v in available if (v.get("net_cost") or 0) > 0)
     totals = {"total_msrp": sum(v.get("msrp") or 0 for v in available),
               "total_cost": sum(v.get("net_cost") or 0 for v in available)}
     
@@ -667,7 +687,7 @@ async def get_inventory_stats(authorization: Optional[str] = Header(None)):
         "occasion": occasion,
         "total_msrp": totals.get("total_msrp", 0),
         "total_cost": totals.get("total_cost", 0),
-        "potential_profit": totals.get("total_msrp", 0) - totals.get("total_cost", 0)
+        "potential_profit": profit
     }
 
 @router.get("/programs/{program_id}/model-codes")
