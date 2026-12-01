@@ -832,7 +832,7 @@ code ni dans la base. Sans la variable, le compte est ferme. Droits d'administra
 l'ancienne demo. L'adresse est reservee : l'inscription la refuse.
 
 A faire par Daniel dans Render (service du serveur CalcAuto) :
-- verifier que `ADMIN_PASSWORD` est bien regle, sinon l'import par mot de passe est ferme ;
+- (1er dec. 2026) l'import des programmes ne demande plus de mot de passe : `require_owner` n'accepte que le compte du proprietaire (CalcAuto, ou administrateur eTradeValue de Kennebec). `ADMIN_PASSWORD` reste pour les anciens outils Admin ;
 - **changer** `ADMIN_PASSWORD` : l'ancienne valeur de secours reste lisible dans l'historique Git ;
 - creer `CLAUDE_TEST_PASSWORD` pour ouvrir le compte d'essai.
 

@@ -10,6 +10,7 @@ interface User {
   email: string;
   name: string;
   is_admin?: boolean;
+  can_import?: boolean;
   // Compte ouvert à partir d'eTradeValue : concession et identité du conseiller
   dealer_slug?: string;
   etv_username?: string;

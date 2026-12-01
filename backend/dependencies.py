@@ -80,6 +80,15 @@ async def require_admin(authorization: Optional[str] = Header(None)):
     return user
 
 
+async def require_owner(authorization: Optional[str] = None):
+    """Import des programmes : le compte du proprietaire, sans mot de passe a retaper."""
+    from services.etv_link import is_import_owner
+    user = await get_current_user(authorization)
+    if not is_import_owner(user, ADMIN_EMAIL):
+        raise HTTPException(status_code=403, detail="Import réservé au propriétaire. Ouvrez CalcAuto avec votre compte.")
+    return user
+
+
 async def require_admin_or_password(authorization: Optional[str] = None, password: str = ""):
     """Outils de l'onglet Admin : la session d'un administrateur suffit.
 

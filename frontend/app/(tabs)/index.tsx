@@ -139,8 +139,6 @@ export default function HomeScreen() {
   const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
   
   // Import modal
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importPassword, setImportPassword] = useState('');
   
   // Email modal
   const [showEmailModal, setShowEmailModal] = useState(false);
@@ -2332,12 +2330,15 @@ export default function HomeScreen() {
               currentLanguage={lang}
               onLanguageChange={handleLanguageChange}
             />
-            <TouchableOpacity
-              style={styles.importButton}
-              onPress={() => setShowImportModal(true)}
-            >
-              <Ionicons name="cloud-upload-outline" size={20} color="#f4f1ea" />
-            </TouchableOpacity>
+            {user?.can_import && (
+              <TouchableOpacity
+                style={styles.importButton}
+                data-testid="import-programmes"
+                onPress={() => router.push('/import')}
+              >
+                <Ionicons name="cloud-upload-outline" size={20} color="#f4f1ea" />
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.importButton, {backgroundColor: '#e74c3c', marginLeft: 8}]}
               onPress={handleLogout}
@@ -4389,60 +4390,6 @@ export default function HomeScreen() {
             />
           )}
         </ScrollView>
-        <Modal
-          visible={showImportModal}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setShowImportModal(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>{t.import.title}</Text>
-              <Text style={styles.modalSubtitle}>
-                {t.import.enterAdminPassword}
-              </Text>
-              <TextInput
-                style={styles.passwordInput}
-                placeholder={t.import.password}
-                placeholderTextColor="#8a93a1"
-                secureTextEntry
-                value={importPassword}
-                onChangeText={setImportPassword}
-                autoCapitalize="none"
-              />
-              <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={styles.modalButtonCancel}
-                  onPress={() => {
-                    setShowImportModal(false);
-                    setImportPassword('');
-                  }}
-                >
-                  <Text style={styles.modalButtonCancelText}>{t.import.cancel}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.modalButtonConfirm}
-                  onPress={() => {
-                    if (importPassword === 'Admin') {
-                      setShowImportModal(false);
-                      setImportPassword('');
-                      router.push('/import');
-                    } else {
-                      if (Platform.OS === 'web') {
-                        alert(t.import.incorrectPassword);
-                      } else {
-                        Alert.alert('Erreur', t.import.incorrectPassword);
-                      }
-                    }
-                  }}
-                >
-                  <Text style={styles.modalButtonConfirmText}>{t.import.confirm}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-        </Modal>
-
         {/* SMS Preview Modal */}
         <Modal
           visible={showSmsPreview}

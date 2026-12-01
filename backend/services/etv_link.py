@@ -144,6 +144,19 @@ def is_calcauto_admin(role: str, dealer_slug: str) -> bool:
     return role == "admin" and dealer_slug in allowed
 
 
+def is_import_owner(user, admin_email: str) -> bool:
+    """Import des programmes : le compte du proprietaire seulement (CalcAuto ou eTradeValue Kennebec)."""
+    user = user or {}
+    if user.get("is_blocked"):
+        return False
+    email = str(user.get("email") or "").lower()
+    if admin_email and email == admin_email.lower():
+        return True
+    return (is_etv_only_account(user) and email == account_email("admin", "kennebec")
+            and str(user.get("etv_username")).lower() == "admin"
+            and user.get("dealer_slug") == "kennebec" and user.get("etv_role") == "admin")
+
+
 def can_edit_vehicle_identity(user: Dict[str, Any], admin_email: str = "") -> bool:
     """Le code de modèle et la version décident des taux : seuls un administrateur
     ou un directeur les corrigent."""

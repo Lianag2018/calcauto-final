@@ -116,7 +116,6 @@ class ProgramPeriod(BaseModel):
     count: int
 
 class ImportRequest(BaseModel):
-    password: str
     programs: List[Dict[str, Any]]
     program_month: int
     program_year: int
@@ -341,7 +340,6 @@ class ExtractedDataResponse(BaseModel):
     sci_lease_count: int = 0
 
 class SaveProgramsRequest(BaseModel):
-    password: str
     programs: List[Dict[str, Any]]
     program_month: int
     program_year: int
