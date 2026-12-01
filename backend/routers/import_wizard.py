@@ -8,13 +8,12 @@ import io
 import asyncio
 import pypdf
 import pdfplumber
-from services.etv_link import admin_password_matches
-from database import db, ADMIN_PASSWORD, OPENAI_API_KEY, SMTP_EMAIL, SMTP_PASSWORD, SMTP_HOST, SMTP_PORT, ROOT_DIR, logger
+from database import db, OPENAI_API_KEY, SMTP_EMAIL, SMTP_PASSWORD, SMTP_HOST, SMTP_PORT, ROOT_DIR, logger
 from models import (
     PDFExtractRequest, ProgramPreview, ExtractedDataResponse,
     SaveProgramsRequest, FinancingRates, VehicleProgram
 )
-from dependencies import get_current_user, require_admin_or_password
+from dependencies import require_owner, get_current_user, require_admin_or_password
 from services.email_service import send_email, deliver_message, mail_ready
 
 _background_tasks = set()   # garde une référence aux tâches lancées sans attente
@@ -709,14 +708,13 @@ CalcAuto AiPro
 @router.post("/scan-pdf")
 async def scan_pdf(
     file: UploadFile = File(...),
-    password: str = Form(...)
+    authorization: Optional[str] = Header(None)
 ):
     """
     Scanne le PDF et détecte automatiquement les sections (Retail, Lease, Non-Prime, Key Incentives).
     Retourne les numéros de pages détectés.
     """
-    if not admin_password_matches(password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
     try:
         from services.pdfplumber_parser import auto_detect_pages
         pdf_content = await file.read()
@@ -761,17 +759,16 @@ async def get_program_meta(month: Optional[int] = None, year: Optional[int] = No
         "key_message": "",
     }
 
-@router.post("/verify-password")
-async def verify_password(password: str = Form(...)):
-    """Vérifie le mot de passe admin"""
-    if not admin_password_matches(password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
-    return {"success": True, "message": "Mot de passe vérifié"}
+@router.get("/import-access")
+async def import_access(authorization: Optional[str] = Header(None)):
+    """Dit si le compte connecté peut importer les programmes."""
+    await require_owner(authorization)
+    return {"success": True}
 
 @router.post("/extract-pdf", response_model=ExtractedDataResponse)
 async def extract_pdf(
     file: UploadFile = File(...),
-    password: str = Form(...),
+    authorization: Optional[str] = Header(None),
     program_month: int = Form(...),
     program_year: int = Form(...),
     start_page: Optional[int] = Form(None),
@@ -783,8 +780,7 @@ async def extract_pdf(
     Extrait les données de financement d'un PDF via pdfplumber (déterministe).
     Auto-détecte les pages si non spécifiées.
     """
-    if not admin_password_matches(password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
 
     try:
         from services.pdfplumber_parser import parse_retail_programs, parse_sci_lease, parse_key_incentives, auto_detect_pages, parse_bonus_cash_page, apply_bonus_cash
@@ -924,7 +920,7 @@ async def extract_pdf(
 
 # ============ Async PDF Extraction (for environments with short timeouts) ============
 
-async def _run_extraction_task(task_id: str, pdf_content: bytes, password: str,
+async def _run_extraction_task(task_id: str, pdf_content: bytes,
                                 program_month: int, program_year: int,
                                 start_page: int, end_page: int,
                                 lease_start_page: Optional[int], lease_end_page: Optional[int]):
@@ -1226,7 +1222,7 @@ async def _run_extraction_task(task_id: str, pdf_content: bytes, password: str,
 @router.post("/extract-pdf-async")
 async def extract_pdf_async(
     file: UploadFile = File(...),
-    password: str = Form(...),
+    authorization: Optional[str] = Header(None),
     program_month: int = Form(...),
     program_year: int = Form(...),
     start_page: Optional[int] = Form(None),
@@ -1235,8 +1231,7 @@ async def extract_pdf_async(
     lease_end_page: Optional[int] = Form(None)
 ):
     """Upload PDF and start extraction in background. Auto-detects pages if not provided."""
-    if not admin_password_matches(password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
 
     pdf_content = await file.read()
 
@@ -1266,7 +1261,7 @@ async def extract_pdf_async(
     })
 
     asyncio.create_task(_run_extraction_task(
-        task_id, pdf_content, password,
+        task_id, pdf_content,
         program_month, program_year,
         start_page, end_page,
         lease_start_page, lease_end_page
@@ -1289,7 +1284,7 @@ async def get_extract_task(task_id: str):
 @router.post("/upload-residual-guide")
 async def upload_residual_guide(
     file: UploadFile = File(...),
-    password: str = Form(...),
+    authorization: Optional[str] = Header(None),
     effective_month: int = Form(None),
     effective_year: int = Form(None)
 ):
@@ -1298,8 +1293,7 @@ async def upload_residual_guide(
     Auto-détecte le mois/année depuis le contenu du PDF.
     Compare avec les données existantes et génère un rapport de changements.
     """
-    if not admin_password_matches(password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
     
     import tempfile
     import os as os_module
@@ -1643,14 +1637,13 @@ CalcAuto AiPro"""
             os_module.unlink(tmp_path)
 
 @router.post("/save-programs")
-async def save_programs(request: SaveProgramsRequest):
+async def save_programs(request: SaveProgramsRequest, authorization: Optional[str] = Header(None)):
     """
     Sauvegarde les programmes validés dans la base de données
     Remplace les programmes existants pour le mois/année spécifié
     Garde seulement les 6 derniers mois d'historique
     """
-    if not admin_password_matches(request.password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
     
     # Delete existing programs for this period
     await db.programs.delete_many({

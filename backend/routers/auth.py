@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Header
 from typing import Optional
 from datetime import datetime
 from database import db, ADMIN_EMAIL
+from services.etv_link import is_import_owner
 from models import UserRegister, UserLogin, User
 from dependencies import hash_password, generate_token, get_current_user
 from services import test_account
@@ -12,7 +13,8 @@ router = APIRouter()
 async def register_user(user_data: UserRegister):
     """Register a new user"""
     # L'adresse du compte d'essai est réservée : personne ne peut s'y inscrire.
-    if test_account.is_test_login(user_data.email):
+    reserved = user_data.email.strip().lower()
+    if test_account.is_test_login(user_data.email) or reserved == ADMIN_EMAIL or reserved.endswith(".etradevalue"):
         raise HTTPException(status_code=400, detail="Cet email est déjà utilisé")
     # Check if email already exists
     existing_user = await db.users.find_one({"email": user_data.email.lower()})
@@ -89,6 +91,7 @@ async def login_user(credentials: UserLogin):
             "name": user["name"],
             "email": user["email"],
             "is_admin": is_admin,
+            "can_import": is_import_owner(user, ADMIN_EMAIL),
             # Compte relié à eTradeValue : ses dossiers d'évaluation le suivent ici aussi.
             **{key: user[key] for key in ("dealer_slug", "etv_username", "etv_role") if user.get(key)}
         },

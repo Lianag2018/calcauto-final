@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import axios from 'axios';
+import { useAuth } from '../contexts/AuthContext';
 import * as DocumentPicker from 'expo-document-picker';
 
 import { API_URL } from '../utils/api';
@@ -77,7 +78,7 @@ export default function ImportScreen() {
   
   // Wizard state
   const [currentStep, setCurrentStep] = useState<Step>('login');
-  const [password, setPassword] = useState('');
+  const { getToken, isLoading: authLoading } = useAuth();
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [docType, setDocType] = useState<'programs' | 'residuals'>('programs');
   
@@ -134,30 +135,24 @@ export default function ImportScreen() {
     }
   };
 
-  // Step 1: Login
-  const handleLogin = async () => {
-    if (!password) {
-      showAlert('Erreur', 'Entrez le mot de passe');
-      return;
-    }
-    
-    setLoading(true);
-    try {
-      const formData = new FormData();
-      formData.append('password', password);
-      
-      await axios.post(`${API_URL}/api/verify-password`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      
-      setIsAuthenticated(true);
-      setCurrentStep('choose-type');
-    } catch (error: any) {
-      showAlert('Erreur', error.response?.data?.detail || 'Mot de passe incorrect');
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Étape 1 : le compte connecté suffit, le serveur vérifie que c'est le propriétaire.
+  const [refused, setRefused] = useState('');
+  const authHeaders = async () => ({ Authorization: `Bearer ${await getToken()}` });
+  React.useEffect(() => {
+    if (authLoading) return;
+    (async () => {
+      try {
+        await axios.get(`${API_URL}/api/import-access`, { headers: await authHeaders(), timeout: 110000 });
+        setIsAuthenticated(true);
+        setCurrentStep('choose-type');
+      } catch (error: any) {
+        const status = error.response?.status;
+        setRefused(status === 401 || status === 403
+          ? 'Cet import est réservé au propriétaire. Ouvrez CalcAuto avec votre compte.'
+          : 'Le serveur ne répond pas. Réessayez dans un instant.');
+      }
+    })();
+  }, [authLoading]);
 
   // Step 2: Pick PDF and auto-detect pages
   const handlePickPDF = async () => {
@@ -192,11 +187,10 @@ export default function ImportScreen() {
           name: file.name,
         } as any);
       }
-      formData.append('password', password);
       
       // Call scan-pdf to auto-detect pages
       const scanResponse = await axios.post(`${API_URL}/api/scan-pdf`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data', ...(await authHeaders()) },
         timeout: 30000,
       });
       
@@ -253,7 +247,6 @@ export default function ImportScreen() {
         } as any);
       }
       
-      formData.append('password', password);
       formData.append('program_month', String(selectedMonth));
       formData.append('program_year', String(selectedYear));
       if (pageStart) formData.append('start_page', pageStart);
@@ -263,7 +256,7 @@ export default function ImportScreen() {
       
       // Use async endpoint - returns immediately with task_id
       const uploadResponse = await axios.post(`${API_URL}/api/extract-pdf-async`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data', ...(await authHeaders()) },
         timeout: 30000, // 30 sec is enough for upload only
       });
       
@@ -370,11 +363,10 @@ export default function ImportScreen() {
     setSaving(true);
     try {
       const response = await axios.post(`${API_URL}/api/save-programs`, {
-        password: password,
         programs: programs,
         program_month: selectedMonth,
         program_year: selectedYear,
-      });
+      }, { headers: await authHeaders() });
       
       if (response.data.success) {
         setCurrentStep('success');
@@ -406,35 +398,9 @@ export default function ImportScreen() {
       <View style={styles.iconContainer}>
         <Ionicons name="lock-closed" size={60} color="#e6c65a" />
       </View>
-      <Text style={styles.stepTitle}>Accès Administrateur</Text>
-      <Text style={styles.stepDescription}>
-        Entrez le mot de passe pour accéder à l'import des programmes
-      </Text>
-      
-      <TextInput
-        style={styles.passwordInput}
-        placeholder="Mot de passe"
-        placeholderTextColor="#8a93a1"
-        secureTextEntry
-        value={password}
-        onChangeText={setPassword}
-        autoCapitalize="none"
-      />
-      
-      <TouchableOpacity
-        style={[styles.primaryButton, loading && styles.buttonDisabled]}
-        onPress={handleLogin}
-        disabled={loading}
-      >
-        {loading ? (
-          <ActivityIndicator size="small" color="#07090e" />
-        ) : (
-          <>
-            <Ionicons name="log-in" size={20} color="#07090e" />
-            <Text style={styles.primaryButtonText}>Se connecter</Text>
-          </>
-        )}
-      </TouchableOpacity>
+      <Text style={styles.stepTitle}>{refused ? 'Accès refusé' : 'Vérification…'}</Text>
+      {refused ? <Text style={styles.stepDescription} data-testid="import-refuse">{refused}</Text>
+        : <ActivityIndicator size="large" color="#e6c65a" />}
     </View>
   );
 
@@ -510,11 +476,10 @@ export default function ImportScreen() {
         } as any);
       }
       
-      formDataUpload.append('password', password);
       // Mois/année auto-détectés depuis le contenu du PDF
 
       const res = await axios.post(`${API_URL}/api/upload-residual-guide`, formDataUpload, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data', ...(await authHeaders()) },
         timeout: 120000,
       });
 
@@ -1207,10 +1172,9 @@ export default function ImportScreen() {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('password', password);
 
       const response = await axios.post(`${API_URL}/api/programs/import-excel`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        headers: { 'Content-Type': 'multipart/form-data', ...(await authHeaders()) },
         timeout: 60000,
       });
 
@@ -1345,9 +1309,8 @@ export default function ImportScreen() {
               try {
                 const formData = new FormData();
                 formData.append('file', file);
-                formData.append('password', password);
                 const response = await axios.post(`${API_URL}/api/sci/import-excel`, formData, {
-                  headers: { 'Content-Type': 'multipart/form-data' },
+                  headers: { 'Content-Type': 'multipart/form-data', ...(await authHeaders()) },
                   timeout: 60000,
                 });
                 setExcelResult(`SCI: ${response.data.message}`);

@@ -15,7 +15,7 @@ from database import db, ADMIN_EMAIL
 from dependencies import generate_token, get_current_user, hash_password
 from services.etv_link import (ETV_PROFILE_KEYS, LinkError, account_email, etv_profile_fields, browser_key_hash, calendar_feed, contact_from_dossier,
                                dossiers_request, effective_desired, followup_plan, is_calcauto_admin,
-                               is_etv_only_account, link_refusal, listing_request, owns_followups, pairing,
+                               is_etv_only_account, is_import_owner, link_refusal, listing_request, owns_followups, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
 from services import etv_transfer
@@ -63,9 +63,10 @@ async def etv_login(body: TicketLogin):
     linked = await db.users.find_one({"etv_link_key": email})
     if linked:
         public_user = {"name": linked.get("name") or identity["name"], "email": linked["email"],
-                       "is_admin": bool(linked.get("is_admin")) or linked["email"] == ADMIN_EMAIL, **etv_fields}
+                       "is_admin": bool(linked.get("is_admin")) or linked["email"] == ADMIN_EMAIL, "can_import": is_import_owner(linked, ADMIN_EMAIL), **etv_fields}
     else:
-        public_user = {"name": identity["name"], "email": email, "is_admin": admin, **etv_fields}
+        public_user = {"name": identity["name"], "email": email, "is_admin": admin,
+                       "can_import": is_import_owner({"email": email, **etv_fields}, ADMIN_EMAIL), **etv_fields}
 
     # Un billet ne sert qu'une fois : son numéro est retenu jusqu'à son expiration.
     # Seule exception : le même navigateur qui le représente (page rechargée pendant
@@ -185,7 +186,7 @@ async def link_account(body: AccountLink, authorization: Optional[str] = Header(
     await db.tokens.insert_one({"user_id": target["id"], "token": token, "created_at": datetime.utcnow()})
     return {"success": True, "token": token,
             "user": {"id": target["id"], "name": target.get("name"), "email": target["email"],
-                     "is_admin": bool(target.get("is_admin")) or target["email"] == ADMIN_EMAIL, **etv_fields}}
+                     "is_admin": bool(target.get("is_admin")) or target["email"] == ADMIN_EMAIL, "can_import": is_import_owner(target, ADMIN_EMAIL), **etv_fields}}
 
 
 @router.put("/etv/dossiers/{eval_id}/desired")

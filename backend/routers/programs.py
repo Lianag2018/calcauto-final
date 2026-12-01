@@ -4,14 +4,13 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime
 import uuid
 import re
-from services.etv_link import admin_password_matches
-from database import db, ADMIN_PASSWORD, logger
+from database import db, logger
 from models import (
     VehicleProgram, VehicleProgramCreate, VehicleProgramUpdate,
     CalculationRequest, PaymentComparison, CalculationResponse,
     ProgramPeriod, ImportRequest, FinancingRates
 )
-from dependencies import calculate_monthly_payment, get_rate_for_term, require_admin_or_password, require_admin
+from dependencies import require_owner, calculate_monthly_payment, get_rate_for_term, require_admin_or_password, require_admin
 import pypdf
 import io
 
@@ -319,14 +318,13 @@ async def export_programs_excel(month: Optional[int] = None, year: Optional[int]
 
 
 @router.post("/programs/import-excel")
-async def import_programs_excel(file: UploadFile = File(...), password: str = Form(""),
-                                authorization: Optional[str] = Header(None)):
+async def import_programs_excel(file: UploadFile = File(...), authorization: Optional[str] = Header(None)):
     """Importe un Excel corrige avec systeme de comparaison avant/apres.
     Utilise cle composite (brand+model+trim+year) pour le matching."""
     if not EXCEL_AVAILABLE:
         raise HTTPException(status_code=500, detail="openpyxl non disponible")
 
-    await require_admin_or_password(authorization, password)
+    await require_owner(authorization)
 
     # 1. SNAPSHOT AVANT: capturer l'etat actuel de tous les programmes
     all_before = {}
@@ -697,15 +695,14 @@ async def delete_program(program_id: str, authorization: Optional[str] = Header(
         raise HTTPException(status_code=404, detail="Program not found")
     return {"message": "Program deleted successfully"}
 
-# Import programs with password protection
+# Import programs, propriétaire seulement
 @router.post("/import")
-async def import_programs(request: ImportRequest):
+async def import_programs(request: ImportRequest, authorization: Optional[str] = Header(None)):
     """
-    Importe des programmes de financement (protégé par mot de passe)
+    Importe des programmes de financement (propriétaire seulement)
     Remplace tous les programmes pour le mois/année spécifié
     """
-    if not admin_password_matches(request.password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
     
     # Supprimer les programmes existants pour cette période
     await db.programs.delete_many({
@@ -1273,10 +1270,9 @@ async def get_trim_orders():
 
 
 @router.post("/trim-orders/recalculate")
-async def recalculate_sort_orders(password: str = ""):
+async def recalculate_sort_orders(authorization: Optional[str] = Header(None)):
     """Recalcule le sort_order de tous les programmes à partir des trim_orders stockés."""
-    if not admin_password_matches(password, ADMIN_PASSWORD):
-        raise HTTPException(status_code=401, detail="Mot de passe incorrect")
+    await require_owner(authorization)
 
     programs = await db.programs.find({}).to_list(2000)
     updated = 0
