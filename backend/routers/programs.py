@@ -10,7 +10,7 @@ from models import (
     CalculationRequest, PaymentComparison, CalculationResponse,
     ProgramPeriod, ImportRequest, FinancingRates
 )
-from dependencies import require_owner, calculate_monthly_payment, get_rate_for_term, require_admin_or_password, require_admin
+from dependencies import require_owner, sessions_a_fermer, calculate_monthly_payment, get_rate_for_term, require_admin_or_password, require_admin
 import pypdf
 import io
 
@@ -324,7 +324,7 @@ async def import_programs_excel(file: UploadFile = File(...), authorization: Opt
     if not EXCEL_AVAILABLE:
         raise HTTPException(status_code=500, detail="openpyxl non disponible")
 
-    await require_owner(authorization)
+    owner = await require_owner(authorization)
 
     # 1. SNAPSHOT AVANT: capturer l'etat actuel de tous les programmes
     all_before = {}
@@ -553,8 +553,8 @@ async def import_programs_excel(file: UploadFile = File(...), authorization: Opt
     }
     await db.import_comparisons.insert_one(comparison_doc)
 
-    # Force logout
-    await db.tokens.delete_many({})
+    # Les autres sessions se reconnectent ; celle du propriétaire reste ouverte.
+    await db.tokens.delete_many(sessions_a_fermer(owner))
     logger.info(f"[EXCEL IMPORT] {updated} modifies, {unchanged} inchanges, {created} crees, {len(errors)} erreurs")
 
     return {

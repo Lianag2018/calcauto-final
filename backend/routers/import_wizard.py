@@ -13,7 +13,7 @@ from models import (
     PDFExtractRequest, ProgramPreview, ExtractedDataResponse,
     SaveProgramsRequest, FinancingRates, VehicleProgram
 )
-from dependencies import require_owner, get_current_user, require_admin_or_password
+from dependencies import require_owner, sessions_a_fermer, get_current_user, require_admin_or_password
 from services.email_service import send_email, deliver_message, mail_ready
 
 _background_tasks = set()   # garde une référence aux tâches lancées sans attente
@@ -1643,7 +1643,7 @@ async def save_programs(request: SaveProgramsRequest, authorization: Optional[st
     Remplace les programmes existants pour le mois/année spécifié
     Garde seulement les 6 derniers mois d'historique
     """
-    await require_owner(authorization)
+    owner = await require_owner(authorization)
     
     # Delete existing programs for this period
     await db.programs.delete_many({
@@ -1768,8 +1768,9 @@ async def save_programs(request: SaveProgramsRequest, authorization: Optional[st
     _background_tasks.add(task := asyncio.create_task(_report()))
     task.add_done_callback(_background_tasks.discard)
     
-    # Force logout all users after data change
-    await db.tokens.delete_many({})
+    # Les autres sessions se reconnectent pour charger les nouveaux taux ;
+    # celle du propriétaire reste ouverte (il importe souvent le guide résiduel juste après).
+    await db.tokens.delete_many(sessions_a_fermer(owner))
     logger.info(f"[PDF IMPORT] Tokens invalides pour forcer reconnexion")
 
     return {
