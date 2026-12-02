@@ -569,7 +569,8 @@ calcul, le texto, la feuille imprimee et le courriel, seulement si la soumission
 client de l'evaluation. Le Window Sticker va au client ; la facture DealerConnect (coutant),
 jamais : verrouille par `tests/test_courriel_soumission.py`.
 
-**Montants annonces avant taxes (2 dec. 2026).** Dans toutes les formes de soumission (feuille
+**Montants annonces avant taxes (2 dec. 2026).** A l'ecran du calcul (cartes de financement et de location, « Location vs Financement », grille
+d'analyse, meilleur choix) et dans toutes les formes de soumission (feuille
 imprimee, PDF joint, image de secours, texto, courriel), le versement ecrit en gros est avant taxes,
 au financement comme a la location ; « Taxes incluses : X $ » suit juste dessous. Financement :
 `frontend/utils/taxSplit.ts` (versement x (capital - taxes) / capital, exact car le versement est

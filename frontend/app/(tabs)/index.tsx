@@ -1164,6 +1164,21 @@ export default function HomeScreen() {
   };
 
   // Le texto d'une soumission de véhicule neuf, écrit pour le client.
+  // À l'écran comme sur la soumission : le versement en gros est avant taxes, taxes incluses dessous (2 déc. 2026).
+  const pickFreq = (monthly?: number | null, biweekly?: number | null, weekly?: number | null): number =>
+    (paymentFrequency === 'biweekly' ? biweekly : paymentFrequency === 'weekly' ? weekly : monthly) || 0;
+  const finPay = (n: '1' | '2'): number => !localResult ? 0 : n === '2'
+    ? pickFreq(localResult.option2Monthly, localResult.option2Biweekly, localResult.option2Weekly)
+    : pickFreq(localResult.option1Monthly, localResult.option1Biweekly, localResult.option1Weekly);
+  const finPayBeforeTax = (n: '1' | '2'): number => !localResult ? 0 : n === '2'
+    ? beforeTaxPayment(finPay('2'), localResult.principalOption2 || 0, localResult.taxesOption2 || 0)
+    : beforeTaxPayment(finPay('1'), localResult.principalOption1 || 0, localResult.taxes || 0);
+  const leasePay = (o: any): number => pickFreq(o?.monthly, o?.biweekly, o?.weekly);
+  const leasePayBeforeTax = (o: any): number => pickFreq(o?.monthlyBeforeTax, o?.biweeklyBeforeTax, o?.weeklyBeforeTax);
+  const taxIn = lang === 'fr' ? 'Taxes incluses' : 'Taxes included';
+  const beforeTaxWord = lang === 'fr' ? 'avant taxes' : 'before tax';
+  const smallTax = { fontSize: 12, color: '#9aa3b1', textAlign: 'center' as const, marginTop: 2 };
+
   const buildQuoteSms = (links: string): string => {
     if (!selectedProgram || !localResult || !vehiclePrice) return '';
     const two = selectedOption === '2' || !hasOption1;
@@ -3607,15 +3622,10 @@ export default function HomeScreen() {
                   </View>
                   <View style={styles.optionMainResult}>
                     <Text style={styles.optionMonthlyLabel}>
-                      {paymentFrequency === 'monthly' ? 'Mensuel' : paymentFrequency === 'biweekly' ? 'Aux 2 sem.' : 'Hebdo'}
+                      {paymentFrequency === 'monthly' ? 'Mensuel' : paymentFrequency === 'biweekly' ? 'Aux 2 sem.' : 'Hebdo'}, {beforeTaxWord}
                     </Text>
-                    <Text style={styles.optionMonthlyValue}>
-                      {formatCurrencyDecimal(
-                        paymentFrequency === 'monthly' ? localResult.option1Monthly :
-                        paymentFrequency === 'biweekly' ? localResult.option1Biweekly :
-                        localResult.option1Weekly
-                      )}
-                    </Text>
+                    <Text style={styles.optionMonthlyValue}>{formatCurrencyDecimal(finPayBeforeTax('1'))}</Text>
+                    <Text style={smallTax}>{taxIn} : {formatCurrencyDecimal(finPay('1'))}</Text>
                   </View>
                   <View style={styles.optionDetail}>
                     <Text style={styles.optionDetailLabel}>{t.results.total} ({selectedTerm} {t.term.months}):</Text>
@@ -3654,15 +3664,10 @@ export default function HomeScreen() {
                       </View>
                       <View style={styles.optionMainResult}>
                         <Text style={styles.optionMonthlyLabel}>
-                          {paymentFrequency === 'monthly' ? t.frequency.monthly : paymentFrequency === 'biweekly' ? t.frequency.biweekly : t.frequency.weekly}
+                          {paymentFrequency === 'monthly' ? t.frequency.monthly : paymentFrequency === 'biweekly' ? t.frequency.biweekly : t.frequency.weekly}, {beforeTaxWord}
                         </Text>
-                        <Text style={styles.optionMonthlyValue}>
-                          {formatCurrencyDecimal(
-                            paymentFrequency === 'monthly' ? localResult.option2Monthly! :
-                            paymentFrequency === 'biweekly' ? localResult.option2Biweekly! :
-                            localResult.option2Weekly!
-                          )}
-                        </Text>
+                        <Text style={styles.optionMonthlyValue}>{formatCurrencyDecimal(finPayBeforeTax('2'))}</Text>
+                        <Text style={smallTax}>{taxIn} : {formatCurrencyDecimal(finPay('2'))}</Text>
                       </View>
                       <View style={styles.optionDetail}>
                         <Text style={styles.optionDetailLabel}>{t.results.total} ({selectedTerm} {t.term.months}):</Text>
@@ -4054,20 +4059,9 @@ export default function HomeScreen() {
                                  paymentFrequency === 'biweekly' ? (lang === 'fr' ? 'Aux 2 sem.' : 'Bi-weekly') : 
                                  (lang === 'fr' ? 'Hebdo' : 'Weekly')}
                               </Text>
-                              <Text style={styles.leaseCardPaymentValue}>
-                                {formatCurrencyDecimal(
-                                  paymentFrequency === 'monthly' ? leaseResult.standard.monthly :
-                                  paymentFrequency === 'biweekly' ? leaseResult.standard.biweekly :
-                                  leaseResult.standard.weekly
-                                )}
-                              </Text>
-                              <Text style={styles.leaseCardTaxDetail}>
-                                {lang === 'fr' ? 'Avant taxes' : 'Before tax'}: {formatCurrencyDecimal(
-                                  paymentFrequency === 'monthly' ? leaseResult.standard.monthlyBeforeTax :
-                                  paymentFrequency === 'biweekly' ? leaseResult.standard.biweeklyBeforeTax :
-                                  leaseResult.standard.weeklyBeforeTax
-                                )}
-                              </Text>
+                              <Text style={styles.leaseCardPaymentValue}>{formatCurrencyDecimal(leasePayBeforeTax(leaseResult.standard))}</Text>
+                              <Text style={styles.leaseCardTaxDetail}>{beforeTaxWord}</Text>
+                              <Text style={styles.leaseCardTaxDetail}>{taxIn} : {formatCurrencyDecimal(leasePay(leaseResult.standard))}</Text>
                               {paymentFrequency === 'monthly' && (
                                 <View style={styles.leaseCardTaxBreakdown}>
                                   <Text style={styles.leaseCardTaxLine}>TPS (5%): {formatCurrencyDecimal(leaseResult.standard.tpsOnPayment)}</Text>
@@ -4126,20 +4120,9 @@ export default function HomeScreen() {
                                  paymentFrequency === 'biweekly' ? (lang === 'fr' ? 'Aux 2 sem.' : 'Bi-weekly') : 
                                  (lang === 'fr' ? 'Hebdo' : 'Weekly')}
                               </Text>
-                              <Text style={styles.leaseCardPaymentValue}>
-                                {formatCurrencyDecimal(
-                                  paymentFrequency === 'monthly' ? leaseResult.alternative.monthly :
-                                  paymentFrequency === 'biweekly' ? leaseResult.alternative.biweekly :
-                                  leaseResult.alternative.weekly
-                                )}
-                              </Text>
-                              <Text style={styles.leaseCardTaxDetail}>
-                                {lang === 'fr' ? 'Avant taxes' : 'Before tax'}: {formatCurrencyDecimal(
-                                  paymentFrequency === 'monthly' ? leaseResult.alternative.monthlyBeforeTax :
-                                  paymentFrequency === 'biweekly' ? leaseResult.alternative.biweeklyBeforeTax :
-                                  leaseResult.alternative.weeklyBeforeTax
-                                )}
-                              </Text>
+                              <Text style={styles.leaseCardPaymentValue}>{formatCurrencyDecimal(leasePayBeforeTax(leaseResult.alternative))}</Text>
+                              <Text style={styles.leaseCardTaxDetail}>{beforeTaxWord}</Text>
+                              <Text style={styles.leaseCardTaxDetail}>{taxIn} : {formatCurrencyDecimal(leasePay(leaseResult.alternative))}</Text>
                               {paymentFrequency === 'monthly' && (
                                 <View style={styles.leaseCardTaxBreakdown}>
                                   <Text style={styles.leaseCardTaxLine}>TPS (5%): {formatCurrencyDecimal(leaseResult.alternative.tpsOnPayment)}</Text>
@@ -4186,15 +4169,10 @@ export default function HomeScreen() {
                                 {lang === 'fr' ? 'Meilleure Location' : 'Best Lease'}
                               </Text>
                               <Text style={styles.leaseVsFinanceValue}>
-                                {formatCurrencyDecimal(
-                                  paymentFrequency === 'monthly' 
-                                    ? (leaseResult.bestLease === 'standard' ? leaseResult.standard?.monthly : leaseResult.alternative?.monthly) || 0
-                                    : paymentFrequency === 'biweekly'
-                                    ? (leaseResult.bestLease === 'standard' ? leaseResult.standard?.biweekly : leaseResult.alternative?.biweekly) || 0
-                                    : (leaseResult.bestLease === 'standard' ? leaseResult.standard?.weekly : leaseResult.alternative?.weekly) || 0
-                                )}
+                                {formatCurrencyDecimal(leasePayBeforeTax(leaseResult.bestLease === 'standard' ? leaseResult.standard : leaseResult.alternative))}
                               </Text>
-                              <Text style={styles.leaseVsFinanceSub}>{leaseTerm} {lang === 'fr' ? 'mois' : 'mo'}</Text>
+                              <Text style={styles.leaseVsFinanceSub}>{leaseTerm} {lang === 'fr' ? 'mois' : 'mo'}, {beforeTaxWord}</Text>
+                              <Text style={styles.leaseVsFinanceSub}>{taxIn} : {formatCurrencyDecimal(leasePay(leaseResult.bestLease === 'standard' ? leaseResult.standard : leaseResult.alternative))}</Text>
                             </View>
                             <View style={styles.leaseVsFinanceDivider} />
                             <View style={styles.leaseVsFinanceCol}>
@@ -4202,15 +4180,10 @@ export default function HomeScreen() {
                                 {lang === 'fr' ? 'Meilleur Financement' : 'Best Finance'}
                               </Text>
                               <Text style={styles.leaseVsFinanceValue}>
-                                {formatCurrencyDecimal(
-                                  paymentFrequency === 'monthly' 
-                                    ? (localResult.bestOption === '2' && localResult.option2Monthly ? localResult.option2Monthly : localResult.option1Monthly)
-                                    : paymentFrequency === 'biweekly'
-                                    ? (localResult.bestOption === '2' && localResult.option2Biweekly ? localResult.option2Biweekly : localResult.option1Biweekly)
-                                    : (localResult.bestOption === '2' && localResult.option2Weekly ? localResult.option2Weekly : localResult.option1Weekly)
-                                )}
+                                {formatCurrencyDecimal(finPayBeforeTax(localResult.bestOption === '2' && localResult.option2Monthly ? '2' : '1'))}
                               </Text>
-                              <Text style={styles.leaseVsFinanceSub}>{selectedTerm} {lang === 'fr' ? 'mois' : 'mo'}</Text>
+                              <Text style={styles.leaseVsFinanceSub}>{selectedTerm} {lang === 'fr' ? 'mois' : 'mo'}, {beforeTaxWord}</Text>
+                              <Text style={styles.leaseVsFinanceSub}>{taxIn} : {formatCurrencyDecimal(finPay(localResult.bestOption === '2' && localResult.option2Monthly ? '2' : '1'))}</Text>
                             </View>
                           </View>
                         </View>
@@ -4220,7 +4193,7 @@ export default function HomeScreen() {
                       {leaseAnalysisGrid.length > 0 && (
                         <View style={styles.analysisSection}>
                           <Text style={styles.analysisSectionTitle}>
-                            {lang === 'fr' ? `ANALYSE COMPLÈTE - Paiements ${paymentFrequency === 'weekly' ? 'hebdo' : paymentFrequency === 'biweekly' ? 'aux 2 sem.' : 'mensuels'}` : `FULL ANALYSIS - ${paymentFrequency === 'weekly' ? 'Weekly' : paymentFrequency === 'biweekly' ? 'Bi-weekly' : 'Monthly'} payments`}
+                            {lang === 'fr' ? `ANALYSE COMPLÈTE - Paiements ${paymentFrequency === 'weekly' ? 'hebdo' : paymentFrequency === 'biweekly' ? 'aux 2 sem.' : 'mensuels'}, avant taxes` : `FULL ANALYSIS - ${paymentFrequency === 'weekly' ? 'Weekly' : paymentFrequency === 'biweekly' ? 'Bi-weekly' : 'Monthly'} payments, before tax`}
                           </Text>
                           {[12000, 18000, 24000].map(km => {
                             const kmRows = leaseAnalysisGrid.filter(r => r.kmPerYear === km);
@@ -4251,10 +4224,10 @@ export default function HomeScreen() {
                                           <Text style={[styles.analysisCell, { width: 52, fontWeight: '600' }]}>{t}m</Text>
                                           <Text style={[styles.analysisCell, { width: 45, color: '#9aa3b1' }]}>{stdRow?.residualPct || altRow?.residualPct}%</Text>
                                           <Text style={[styles.analysisCell, { width: 82, color: isBestStd ? '#f0d879' : '#E65100', fontWeight: isBestStd ? '800' : '500' }]}>
-                                            {stdRow ? `${(paymentFrequency === 'weekly' ? stdRow.monthly * 12/52 : paymentFrequency === 'biweekly' ? stdRow.monthly * 12/26 : stdRow.monthly).toFixed(0)}$` : '-'}
+                                            {stdRow ? `${(paymentFrequency === 'weekly' ? stdRow.monthlyBeforeTax * 12/52 : paymentFrequency === 'biweekly' ? stdRow.monthlyBeforeTax * 12/26 : stdRow.monthlyBeforeTax).toFixed(0)}$` : '-'}
                                           </Text>
                                           <Text style={[styles.analysisCell, { width: 82, color: isBestAlt ? '#f0d879' : '#0277BD', fontWeight: isBestAlt ? '800' : '500' }]}>
-                                            {altRow ? `${(paymentFrequency === 'weekly' ? altRow.monthly * 12/52 : paymentFrequency === 'biweekly' ? altRow.monthly * 12/26 : altRow.monthly).toFixed(0)}$` : '-'}
+                                            {altRow ? `${(paymentFrequency === 'weekly' ? altRow.monthlyBeforeTax * 12/52 : paymentFrequency === 'biweekly' ? altRow.monthlyBeforeTax * 12/26 : altRow.monthlyBeforeTax).toFixed(0)}$` : '-'}
                                           </Text>
                                         </TouchableOpacity>
                                       );
@@ -4320,16 +4293,16 @@ export default function HomeScreen() {
                               <Text style={styles.bestLeaseValue}>{bestLeaseOption.residualPct}% ({formatCurrency(bestLeaseOption.residualValue)})</Text>
                             </View>
                             <View style={[styles.bestLeaseRow, { borderTopWidth: 1, borderTopColor: '#303744', paddingTop: 6, marginTop: 4 }]}>
-                              <Text style={[styles.bestLeaseLabel, { fontSize: 13 }]}>{lang === 'fr' ? 'Avant taxes:' : 'Before tax:'}</Text>
-                              <Text style={[styles.bestLeaseValue, { fontSize: 13 }]}>{formatCurrencyDecimal(
+                              <Text style={[styles.bestLeaseLabel, { fontSize: 16, fontWeight: '700' }]}>{paymentFrequency === 'monthly' ? (lang === 'fr' ? 'MENSUEL' : 'MONTHLY') : paymentFrequency === 'biweekly' ? (lang === 'fr' ? 'AUX 2 SEM.' : 'BI-WEEKLY') : (lang === 'fr' ? 'HEBDO' : 'WEEKLY')}, {beforeTaxWord} :</Text>
+                              <Text style={[styles.bestLeaseValue, { fontSize: 16, fontWeight: '700', color: '#e6c65a' }]}>{formatCurrencyDecimal(
                                 paymentFrequency === 'monthly' ? bestLeaseOption.monthlyBeforeTax :
                                 paymentFrequency === 'biweekly' ? bestLeaseOption.monthlyBeforeTax * 12 / 26 :
                                 bestLeaseOption.monthlyBeforeTax * 12 / 52
                               )} / {paymentFrequency === 'monthly' ? (lang === 'fr' ? 'mois' : 'mo') : paymentFrequency === 'biweekly' ? (lang === 'fr' ? '2 sem.' : 'bi-wk') : (lang === 'fr' ? 'sem.' : 'wk')}</Text>
                             </View>
                             <View style={styles.bestLeaseRow}>
-                              <Text style={[styles.bestLeaseLabel, { fontSize: 16, fontWeight: '700' }]}>{paymentFrequency === 'monthly' ? (lang === 'fr' ? 'MENSUEL:' : 'MONTHLY:') : paymentFrequency === 'biweekly' ? (lang === 'fr' ? 'AUX 2 SEM.:' : 'BI-WEEKLY:') : (lang === 'fr' ? 'HEBDO:' : 'WEEKLY:')}</Text>
-                              <Text style={[styles.bestLeaseValue, { fontSize: 16, fontWeight: '700', color: '#e6c65a' }]}>{formatCurrencyDecimal(
+                              <Text style={[styles.bestLeaseLabel, { fontSize: 13 }]}>{taxIn} :</Text>
+                              <Text style={[styles.bestLeaseValue, { fontSize: 13 }]}>{formatCurrencyDecimal(
                                 paymentFrequency === 'monthly' ? bestLeaseOption.monthly :
                                 paymentFrequency === 'biweekly' ? bestLeaseOption.monthly * 12 / 26 :
                                 bestLeaseOption.monthly * 12 / 52
@@ -4645,21 +4618,11 @@ export default function HomeScreen() {
                       {formatCurrency(parseFloat(vehiclePrice) || 0)} • {selectedTerm} mois
                     </Text>
                     <Text style={styles.emailPreviewPayment}>
-                      {localResult ? formatCurrency(
-                        paymentFrequency === 'weekly' ? localResult.option1Weekly :
-                        paymentFrequency === 'biweekly' ? localResult.option1Biweekly :
-                        localResult.option1Monthly || 0
-                      ) : formatCurrency(0)}{paymentFrequency === 'weekly' ? '/sem.' : paymentFrequency === 'biweekly' ? '/2 sem.' : '/mois'}
+                      {formatCurrencyDecimal(finPayBeforeTax('1'))}{paymentFrequency === 'weekly' ? '/sem.' : paymentFrequency === 'biweekly' ? '/2 sem.' : '/mois'} {beforeTaxWord}
                     </Text>
                     {showLease && leaseResult && (leaseResult.standard || leaseResult.alternative) && (
                       <Text style={[styles.emailPreviewText, {color: '#f0d879', marginTop: 6}]}>
-                        + Location SCI: {formatCurrencyDecimal(
-                          paymentFrequency === 'monthly' 
-                            ? (leaseResult.bestLease === 'standard' ? leaseResult.standard?.monthly : leaseResult.alternative?.monthly) || 0
-                            : paymentFrequency === 'biweekly'
-                            ? (leaseResult.bestLease === 'standard' ? leaseResult.standard?.biweekly : leaseResult.alternative?.biweekly) || 0
-                            : (leaseResult.bestLease === 'standard' ? leaseResult.standard?.weekly : leaseResult.alternative?.weekly) || 0
-                        )}{paymentFrequency === 'weekly' ? '/sem.' : paymentFrequency === 'biweekly' ? '/2 sem.' : '/mois'} ({leaseTerm} mois)
+                        + Location SCI: {formatCurrencyDecimal(leasePayBeforeTax(leaseResult.bestLease === 'standard' ? leaseResult.standard : leaseResult.alternative))}{paymentFrequency === 'weekly' ? '/sem.' : paymentFrequency === 'biweekly' ? '/2 sem.' : '/mois'} {beforeTaxWord} ({leaseTerm} mois)
                       </Text>
                     )}
                   </View>
