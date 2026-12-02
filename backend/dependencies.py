@@ -89,6 +89,14 @@ async def require_owner(authorization: Optional[str] = None):
     return user
 
 
+def sessions_a_fermer(owner) -> dict:
+    """Après un import, les autres sessions se reconnectent pour charger les nouveaux taux.
+    La session du propriétaire qui vient d'importer reste ouverte : il enchaîne
+    souvent avec le guide des valeurs résiduelles."""
+    owner_id = (owner or {}).get("id")
+    return {"user_id": {"$ne": owner_id}} if owner_id else {}
+
+
 async def require_admin_or_password(authorization: Optional[str] = None, password: str = ""):
     """Outils de l'onglet Admin : la session d'un administrateur suffit.
 

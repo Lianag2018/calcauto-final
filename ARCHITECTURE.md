@@ -833,6 +833,7 @@ l'ancienne demo. L'adresse est reservee : l'inscription la refuse.
 
 A faire par Daniel dans Render (service du serveur CalcAuto) :
 - (1er dec. 2026) l'import des programmes ne demande plus de mot de passe : `require_owner` n'accepte que le compte du proprietaire (CalcAuto, ou administrateur eTradeValue de Kennebec). `ADMIN_PASSWORD` reste pour les anciens outils Admin ;
+- (1er dec. 2026) apres un import (programmes PDF, Excel, taux SCI), les autres sessions sont fermees pour recharger les taux, mais celle du proprietaire reste ouverte (`sessions_a_fermer`) : sinon le guide residuel importe juste apres recevait « Token invalide » ;
 - **changer** `ADMIN_PASSWORD` : l'ancienne valeur de secours reste lisible dans l'historique Git ;
 - creer `CLAUDE_TEST_PASSWORD` pour ouvrir le compte d'essai.
 

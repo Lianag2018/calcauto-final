@@ -475,11 +475,11 @@ async def import_sci_lease_excel(file: UploadFile = File(...), program_month: in
                                  authorization: str = Header(None)):
     """Importe un Excel corrigé pour les taux SCI. 
     program_month/year optionnels pour cibler un mois spécifique (sinon le plus récent)."""
-    from dependencies import require_owner
+    from dependencies import require_owner, sessions_a_fermer
     import uuid
     from datetime import datetime
 
-    await require_owner(authorization)
+    owner = await require_owner(authorization)
 
     if not EXCEL_AVAILABLE:
         raise HTTPException(status_code=500, detail="openpyxl non disponible")
@@ -601,8 +601,8 @@ async def import_sci_lease_excel(file: UploadFile = File(...), program_month: in
     }
     await db.import_comparisons.insert_one(comparison_doc)
 
-    # Force logout
-    r = await db.tokens.delete_many({})
+    # Les autres sessions se reconnectent ; celle du propriétaire reste ouverte.
+    r = await db.tokens.delete_many(sessions_a_fermer(owner))
     logger.info(f"[SCI IMPORT] {updated_total} modifies, {unchanged_total} inchanges, {r.deleted_count} tokens invalides")
 
     return {

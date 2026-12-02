@@ -64,3 +64,17 @@ def test_inscription_refusee_pour_les_adresses_reservees(email):
     with pytest.raises(HTTPException) as refus:
         asyncio.run(auth.register_user(SimpleNamespace(name="x", email=email, password="x")))
     assert refus.value.status_code == 400
+
+
+# 1er déc. : après les programmes, l'import du guide résiduel recevait « Token invalide »
+# parce que l'import fermait toutes les sessions, celle du propriétaire comprise.
+def test_l_import_garde_la_session_du_proprietaire():
+    assert dependencies.sessions_a_fermer({"id": "u-1"}) == {"user_id": {"$ne": "u-1"}}
+
+
+@pytest.mark.parametrize("route", [import_wizard.save_programs, programs.import_programs_excel,
+                                   sci.import_sci_lease_excel], ids=lambda r: r.__name__)
+def test_aucun_import_ne_ferme_toutes_les_sessions(route):
+    code = inspect.getsource(route)
+    assert "tokens.delete_many({})" not in code
+    assert "sessions_a_fermer(owner)" in code
