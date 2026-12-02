@@ -26,6 +26,7 @@ import { Language, saveLanguage, loadLanguage } from '../../utils/i18n';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamReport } from '../../components/TeamReport';
+import { byRecentSubmission } from '../../utils/clientOrder';
 import { Dossier, dossierFromContact, byNewestEvaluation, evaluationDateLabel, tradeLabel, desiredLabel, queueDossier, syncDossiers, pairDesired, DossierDesired, Followup, fetchFollowups, completeFollowup, followupCalendarUrl } from '../../utils/etvDossier';
 
 import { API_URL } from '../../utils/api';
@@ -517,9 +518,10 @@ export default function ClientsScreen() {
         }
       }
       
-      clientsArray.sort((a, b) => a.name.localeCompare(b.name));
-      setClients(clientsArray);
-      setFilteredClients(clientsArray);
+      // Soumissions récentes en haut ; simples contacts ensuite, par ordre alphabétique.
+      const ordered = byRecentSubmission(clientsArray);
+      setClients(ordered);
+      setFilteredClients(ordered);
       
       // Get pending reminders
       const pendingReminders = allSubmissions.filter(s => s.reminder_date && !s.reminder_done);
