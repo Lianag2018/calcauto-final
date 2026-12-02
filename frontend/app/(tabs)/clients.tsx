@@ -26,8 +26,8 @@ import { Language, saveLanguage, loadLanguage } from '../../utils/i18n';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamReport } from '../../components/TeamReport';
-import { byRecentSubmission } from '../../utils/clientOrder';
-import { Dossier, dossierFromContact, byNewestEvaluation, evaluationDateLabel, tradeLabel, desiredLabel, queueDossier, syncDossiers, pairDesired, DossierDesired, Followup, fetchFollowups, completeFollowup, followupCalendarUrl } from '../../utils/etvDossier';
+import { byRecentActivity } from '../../utils/clientOrder';
+import { Dossier, dossierFromContact, evaluationDateLabel, tradeLabel, desiredLabel, queueDossier, syncDossiers, pairDesired, DossierDesired, Followup, fetchFollowups, completeFollowup, followupCalendarUrl } from '../../utils/etvDossier';
 
 import { API_URL } from '../../utils/api';
 
@@ -319,7 +319,6 @@ export default function ClientsScreen() {
   const [filteredClients, setFilteredClients] = useState<Client[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   // Filtre « contacts d'évaluation » et jumelage d'un véhicule convoité
-  const [evalOnly, setEvalOnly] = useState(false);
   const [pairClient, setPairClient] = useState<Client | null>(null);
   const [pairVehicles, setPairVehicles] = useState<any[]>([]);
   const [pairSearch, setPairSearch] = useState('');
@@ -518,8 +517,8 @@ export default function ClientsScreen() {
         }
       }
       
-      // Soumissions récentes en haut ; simples contacts ensuite, par ordre alphabétique.
-      const ordered = byRecentSubmission(clientsArray);
+      // Une seule liste : soumissions et évaluations récentes en haut, simples contacts ensuite.
+      const ordered = byRecentActivity(clientsArray);
       setClients(ordered);
       setFilteredClients(ordered);
       
@@ -539,8 +538,7 @@ export default function ClientsScreen() {
   useEffect(() => { loadData(); }, []);
   
   useEffect(() => {
-    // Contacts d'évaluation : de la plus récente à la plus vieille.
-    const pool = evalOnly ? byNewestEvaluation(clients.filter(c => !!c.dossier)) : clients;
+    const pool = clients;
     if (!searchQuery.trim()) {
       setFilteredClients(pool);
     } else {
@@ -551,7 +549,7 @@ export default function ClientsScreen() {
         c.email?.toLowerCase().includes(query)
       ));
     }
-  }, [searchQuery, clients, evalOnly]);
+  }, [searchQuery, clients]);
 
   const onRefresh = () => { setRefreshing(true); loadData(); };
   
@@ -1833,26 +1831,6 @@ export default function ClientsScreen() {
         </View>
       </View>
 
-      {activeTab === 'clients' && clients.some(c => !!c.dossier) && (
-        <View style={[styles.importPickRow, { paddingHorizontal: 16, marginTop: 10, marginBottom: 0 }]}>
-          <TouchableOpacity
-            style={[styles.importPickBtn, !evalOnly && { borderColor: '#e6c65a' }]}
-            onPress={() => setEvalOnly(false)}
-            data-testid="filter-all-contacts"
-          >
-            <Text style={styles.importPickText}>{lang === 'fr' ? 'Tous' : 'All'} ({clients.length})</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.importPickBtn, evalOnly && { borderColor: '#e6c65a' }]}
-            onPress={() => setEvalOnly(true)}
-            data-testid="filter-eval-contacts"
-          >
-            <Text style={styles.importPickText}>
-              {lang === 'fr' ? 'Contacts d\'évaluation' : 'Appraisal contacts'} ({clients.filter(c => !!c.dossier).length})
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
 
       {/* Action Buttons */}
       <View style={styles.actionsRow}>
