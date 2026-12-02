@@ -1495,15 +1495,19 @@ export const styles = StyleSheet.create({
     marginBottom: 8,
     gap: 8,
   },
+  // Sur le web, une case de saisie garde sa largeur naturelle si on ne la borne pas :
+  // la description poussait le prix hors de l'écran du cellulaire (2 déc. 2026).
   accessoryDescInput: {
-    flex: 2,
+    flex: 1,
+    minWidth: 0,
     backgroundColor: '#111722',
     borderColor: '#4CAF50',
     color: '#f4f1ea',
     fontSize: 16,
   },
   accessoryPriceInput: {
-    flex: 1,
+    width: 96,
+    flexShrink: 0,
     textAlign: 'right',
     backgroundColor: '#111722',
     borderColor: '#4CAF50',

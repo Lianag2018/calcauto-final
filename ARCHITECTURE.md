@@ -280,7 +280,7 @@ Gere tout le cycle d'authentification :
 
 #### `app/(tabs)/_layout.tsx` - Navigation
 Configure les 4 onglets de l'application :
-1. **Calcul** (`index.tsx`) - Calculateur de financement
+1. **Calcul** (`index.tsx`) - Calculateur de financement. Accessoires (2 dec. 2026) : la description prend la place libre (`minWidth: 0`), le prix garde 96 px, pour que le prix reste visible sur un cellulaire.
 2. **Inventaire** (`inventory.tsx`) - Gestion du stock
 3. **CRM** (`clients.tsx`) - Clients et soumissions. Liste « Tous » (2 dec. 2026, `utils/clientOrder.ts`) : les clients qui ont une soumission d'abord, la plus recente en haut ; les simples contacts ensuite, par ordre alphabetique. Le cadre « Relier mon compte » est DANS la liste, apres les contacts (30 nov. 2026) : fixe au-dessus, il cachait les contacts sur cellulaire.
 4. **Admin** (`admin.tsx`) - Administration (visible uniquement pour les admins)
