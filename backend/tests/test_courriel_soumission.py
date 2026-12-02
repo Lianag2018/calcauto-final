@@ -109,3 +109,15 @@ def test_sans_photo_ni_logo_le_nom_de_la_concession():
 def test_image_douteuse_refusee():
     for bad in ("http://x.test/a.jpg", "javascript:alert(1)", 'https://x.test/"onerror="a', "https://a@x.test/a"):
         assert "<img" not in q.identity_html({**FULL, "photo": bad, "logo": bad}), bad
+
+
+def test_avant_taxes_en_gros_taxes_incluses_dessous():
+    """2 déc. 2026 : le montant annoncé en gros est avant taxes, au financement comme à la location."""
+    r = request(selected_option="1")
+    r.calculation_results["comparisons"][0].update(option1_taxes=13000, option2_taxes=14100)
+    r.lease_data["standard"]["biweekly_before_tax"] = 338.77
+    got = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", q.build(r, SENDER)).replace(" ", " "))
+    # 512,34 $ × (65 000 − 13 000) ÷ 65 000 = 409,87 $
+    assert re.search(r"409,87 \$ Aux 2 semaines, avant taxes · 72 mois · 6,99 % Taxes incluses : 512,34 \$", got)
+    assert "Taxes incluses 512,34 $" in got and "Taxes incluses 498,10 $" in got
+    assert re.search(r"338,77 \$ Taxes incluses 389,50 \$", got)

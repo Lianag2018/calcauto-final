@@ -99,9 +99,22 @@ def cards(items: List[str]) -> str:
             if items else "")
 
 
-def pay(option: Optional[Dict[str, Any]], freq: str, prefix: str = "") -> float:
+def pay(option: Optional[Dict[str, Any]], freq: str, prefix: str = "", suffix: str = "") -> float:
     key = freq if freq in ("weekly", "biweekly") else "monthly"
-    return num((option or {}).get(prefix + key))
+    return num((option or {}).get(prefix + key + suffix))
+
+
+def before_tax(payment: float, principal: Any, taxes: Any) -> float:
+    """Versement de financement sans les taxes financées (2 déc. 2026) : proportionnel au capital."""
+    cap, tax = num(principal), max(0.0, num(taxes))
+    if payment <= 0 or cap <= 0 or tax <= 0:
+        return payment
+    return payment * max(0.0, cap - tax) / cap
+
+
+def tax_line(before: float, included: float) -> str:
+    """« Taxes incluses » sous le montant avant taxes ; rien si le montant sans taxes est inconnu."""
+    return f"Taxes incluses {money(included, 2)}" if abs(before - included) >= 0.005 else ""
 
 
 def lease_html(lease: Optional[Dict[str, Any]], freq: str, label: str) -> str:
@@ -114,8 +127,11 @@ def lease_html(lease: Optional[Dict[str, Any]], freq: str, label: str) -> str:
         if not option:
             return ""
         cash = num(option.get("lease_cash"))
-        return card(title, label, money(pay(option, freq), 2),
-                    [f"Taux {rate(option.get('rate'))}", f"Rabais location {money(cash)}" if cash > 0 else "",
+        # Le montant en gros est avant taxes quand l'appli l'envoie (2 déc. 2026).
+        included = pay(option, freq)
+        before = pay(option, freq, suffix="_before_tax") or included
+        return card(title, label + (", avant taxes" if before != included else ""), money(before, 2),
+                    [tax_line(before, included), f"Taux {rate(option.get('rate'))}", f"Rabais location {money(cash)}" if cash > 0 else "",
                      f"Total {money(option.get('total'))}"], both and lease.get("best_lease") == key)
 
     residual = rate(lease.get("residual_pct"))
@@ -182,6 +198,10 @@ def build(request: Any, sender: Dict[str, Any], vin: str = "", sticker_images: O
     best = str(comp.get("best_option") or "1") if has1 and has2 else ("2" if has2 else "1")
     chosen = request.selected_option if (request.selected_option == "2" and has2) or (request.selected_option == "1" and has1) else best
     main, main_rate = (pay2, comp.get("option2_rate")) if chosen == "2" else (pay1, comp.get("option1_rate"))
+    # Avant taxes en gros, taxes incluses dessous (2 déc. 2026) ; sans les taxes envoyées, comme avant.
+    bt1 = before_tax(pay1, comp.get("principal_option1"), comp.get("option1_taxes"))
+    bt2 = before_tax(pay2, comp.get("principal_option2"), comp.get("option2_taxes"))
+    main_bt = bt2 if chosen == "2" else bt1
 
     def rebates(key, fallback):
         return [(esc(r.get("label") or fallback), num(r.get("amount"))) for r in calc.get(key) or [] if num(r.get("amount")) > 0]
@@ -200,11 +220,11 @@ def build(request: Any, sender: Dict[str, Any], vin: str = "", sticker_images: O
         fee("assurance_pare_brise", "Assurance pare-brise"), fee("frais_divers", "Frais divers"),
         row("Terme", f"{term} mois", strong=True)])
     options = cards([
-        card("Option 1", "Rabais et taux standard", money(pay1, 2),
-             [label, f"Taux {rate(comp.get('option1_rate'))}", f"Capital financé {money(comp.get('principal_option1'))}",
+        card("Option 1", "Rabais et taux standard", money(bt1, 2),
+             [label + (", avant taxes" if bt1 != pay1 else ""), tax_line(bt1, pay1), f"Taux {rate(comp.get('option1_rate'))}", f"Capital financé {money(comp.get('principal_option1'))}",
               f"Total {money(comp.get('option1_total'))}"], has2 and best == "1") if has1 else "",
-        card("Option 2", "Rabais et taux réduit" if alt_cash > 0 else "Taux réduit", money(pay2, 2),
-             [label, f"Taux {rate(comp.get('option2_rate'))}", f"Capital financé {money(comp.get('principal_option2'))}",
+        card("Option 2", "Rabais et taux réduit" if alt_cash > 0 else "Taux réduit", money(bt2, 2),
+             [label + (", avant taxes" if bt2 != pay2 else ""), tax_line(bt2, pay2), f"Taux {rate(comp.get('option2_rate'))}", f"Capital financé {money(comp.get('principal_option2'))}",
               f"Total {money(comp.get('option2_total'))}"], has1 and best == "2") if has2 else ""])
     savings = num(comp.get("savings"))
     if has1 and has2 and savings > 0:
@@ -225,7 +245,7 @@ def build(request: Any, sender: Dict[str, Any], vin: str = "", sticker_images: O
 <meta name="color-scheme" content="light"><title>Votre soumission</title>
 <style>@media only screen and (max-width:520px){{.col{{display:block!important;width:100%!important;box-sizing:border-box}}}}</style></head>
 <body style="margin:0;padding:0;background:#eceae4;">
-<div style="display:none;max-height:0;overflow:hidden;">{title} · {money(main, 2)} {label.lower()}</div>
+<div style="display:none;max-height:0;overflow:hidden;">{title} · {money(main_bt, 2)} {label.lower()}{' avant taxes' if main_bt != main else ''}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eceae4;"><tr><td align="center" style="padding:24px 10px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px;background:#ffffff;border-radius:14px;overflow:hidden;">
 {identity_html(sender)}
@@ -235,8 +255,9 @@ def build(request: Any, sender: Dict[str, Any], vin: str = "", sticker_images: O
 <div style="{SERIF}font-size:30px;line-height:38px;color:#ffffff;padding-top:12px;">{title}</div>
 {f'<div style="{FONT}font-size:15px;color:#d7d3c6;padding-top:4px;">{trim}</div>' if trim else ''}
 {f'<div style="{FONT}font-size:12px;color:#9aa3b1;padding-top:8px;">{ids}</div>' if ids else ''}
-<div style="{SERIF}font-size:42px;color:{GOLD};padding-top:22px;">{money(main, 2)}</div>
-<div style="{FONT}font-size:14px;color:#d7d3c6;">{label} · {term} mois · {rate(main_rate)}</div></td></tr>
+<div style="{SERIF}font-size:42px;color:{GOLD};padding-top:22px;">{money(main_bt, 2)}</div>
+<div style="{FONT}font-size:14px;color:#d7d3c6;">{label}{', avant taxes' if main_bt != main else ''} · {term} mois · {rate(main_rate)}</div>
+{f'<div style="{FONT}font-size:14px;font-weight:700;color:#ffffff;padding-top:4px;">Taxes incluses : {money(main, 2)}</div>' if main_bt != main else ''}</td></tr>
 <tr><td style="padding:28px 32px 0;{FONT}font-size:15px;line-height:24px;color:{INK};">Bonjour{' ' + first if first else ''},<br>
 Merci de votre confiance. Voici la soumission préparée pour vous{' par <b>' + advisor + '</b>' if advisor else ''}.</td></tr>
 {section("Votre échange", table(trade_rows(request.trade_in or {}, request.trade_vehicle)))}

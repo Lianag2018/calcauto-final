@@ -569,6 +569,14 @@ calcul, le texto, la feuille imprimee et le courriel, seulement si la soumission
 client de l'evaluation. Le Window Sticker va au client ; la facture DealerConnect (coutant),
 jamais : verrouille par `tests/test_courriel_soumission.py`.
 
+**Montants annonces avant taxes (2 dec. 2026).** Dans toutes les formes de soumission (feuille
+imprimee, PDF joint, image de secours, texto, courriel), le versement ecrit en gros est avant taxes,
+au financement comme a la location ; « Taxes incluses : X $ » suit juste dessous. Financement :
+`frontend/utils/taxSplit.ts` (versement x (capital - taxes) / capital, exact car le versement est
+proportionnel au capital) ; le courriel refait le meme calcul avec `option1_taxes` / `option2_taxes`
+et, sans ces champs, reste comme avant. Le PDF joint reprend les deux pages de la feuille (page 2 :
+description du Window Sticker) grace a `jpegsToLetterPdf` ; depuis le 18 nov. il n'en joignait qu'une.
+
 ### Flux de la liste DealerConnect vers les fiches d'inventaire
 
 Le site de la concession ne montre un vehicule qu'une fois mis en vente. DealerConnect

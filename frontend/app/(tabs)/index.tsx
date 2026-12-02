@@ -55,7 +55,8 @@ import { styles, loadingStyles } from './styles/homeStyles';
 
 import { API_URL } from '../../utils/api';
 import { ETV_LOGO, fetchDealerBranding, DealerBranding } from '../../utils/printBranding';
-import { jpegToLetterPdf, blobToBase64 } from '../../utils/simplePdf';
+import { jpegsToLetterPdf, blobToBase64, PdfPage } from '../../utils/simplePdf';
+import { beforeTaxPayment } from '../../utils/taxSplit';
 
 const SUBMISSIONS_KEY = 'calcauto_submissions';
 
@@ -1179,8 +1180,16 @@ export default function HomeScreen() {
       vehicle: clientVehicleName(),
       price: parseFloat(vehiclePrice) || 0,
       frequency: paymentFrequency,
-      financing: payment > 0 ? { payment, term: selectedTerm, rate: (two ? localResult.option2Rate : localResult.option1Rate) || 0 } : null,
-      lease: bestLease ? { payment: pick(bestLease.monthly, bestLease.biweekly, bestLease.weekly), term: leaseTerm, kmPerYear: leaseKmPerYear } : null,
+      financing: payment > 0 ? {
+        payment,
+        beforeTax: beforeTaxPayment(payment, (two ? localResult.principalOption2 : localResult.principalOption1) || 0, (two ? localResult.taxesOption2 : localResult.taxes) || 0),
+        term: selectedTerm, rate: (two ? localResult.option2Rate : localResult.option1Rate) || 0,
+      } : null,
+      lease: bestLease ? {
+        payment: pick(bestLease.monthly, bestLease.biweekly, bestLease.weekly),
+        beforeTax: pick(bestLease.monthlyBeforeTax, bestLease.biweeklyBeforeTax, bestLease.weeklyBeforeTax),
+        term: leaseTerm, kmPerYear: leaseKmPerYear,
+      } : null,
       trade: tradeSms(),
       advisorName: user?.name || undefined,
       links,
@@ -1432,7 +1441,8 @@ export default function HomeScreen() {
                 <div style="font-size:11px;color:#666;margin-bottom:4px;">${lang === 'fr' ? 'Taux:' : 'Rate:'} <span style="color:#c0392b;">${localResult.option1Rate}%</span></div>
                 <div style="background:#f8f9fa;border-radius:6px;padding:8px;text-align:center;border-top:3px solid #c0392b;margin-top:6px;">
                   <div style="font-size:10px;color:#666;">${payLabel}</div>
-                  <div style="font-size:22px;font-weight:700;color:#c0392b;">${fmt2(o1Pay)} $</div>
+                  <div style="font-size:22px;font-weight:700;color:#c0392b;">${fmt2(beforeTaxPayment(o1Pay, localResult.principalOption1 || 0, localResult.taxes || 0))} $ <span style="font-size:10px;font-weight:400;color:#666;">${lang === 'fr' ? 'avant taxes' : 'before tax'}</span></div>
+                  <div style="font-size:11px;color:#333;">${lang === 'fr' ? 'Taxes incluses' : 'Tax included'} : ${fmt2(o1Pay)} $</div>
                   <div style="font-size:10px;color:#666;">Total (${selectedTerm}m): ${fmt(localResult.option1Total)} $</div>
                 </div>
               </div>
@@ -1444,7 +1454,8 @@ export default function HomeScreen() {
                 <div style="font-size:11px;color:#666;margin-bottom:4px;">${lang === 'fr' ? 'Taux:' : 'Rate:'} <span style="color:#1565C0;">${localResult.option2Rate}%</span></div>
                 <div style="background:#f8f9fa;border-radius:6px;padding:8px;text-align:center;border-top:3px solid #1565C0;margin-top:6px;">
                   <div style="font-size:10px;color:#666;">${payLabel}</div>
-                  <div style="font-size:22px;font-weight:700;color:#1565C0;">${fmt2(o2Pay)} $</div>
+                  <div style="font-size:22px;font-weight:700;color:#1565C0;">${fmt2(beforeTaxPayment(o2Pay, localResult.principalOption2 || 0, localResult.taxesOption2 || 0))} $ <span style="font-size:10px;font-weight:400;color:#666;">${lang === 'fr' ? 'avant taxes' : 'before tax'}</span></div>
+                  <div style="font-size:11px;color:#333;">${lang === 'fr' ? 'Taxes incluses' : 'Tax included'} : ${fmt2(o2Pay)} $</div>
                   <div style="font-size:10px;color:#666;">Total (${selectedTerm}m): ${fmt(localResult.option2Total || 0)} $</div>
                 </div>
               </div>` : ''}
@@ -1460,9 +1471,9 @@ export default function HomeScreen() {
                   <div style="font-size:12px;font-weight:700;color:#E65100;">Std + Lease Cash ${leaseResult.bestLease === 'standard' ? '<span style="background:#FFD700;color:#000;font-size:9px;padding:1px 5px;border-radius:6px;">✓</span>' : ''}</div>
                   <div style="font-size:10px;color:#666;">Taux: ${leaseResult.standard.rate}% | Cash: -${fmt(leaseResult.standard.leaseCash)} $</div>
                   <div style="background:#fff8e1;border-radius:6px;padding:8px;text-align:center;margin-top:6px;">
-                    <div style="font-size:10px;color:#666;">Avant taxes: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.weeklyBeforeTax : paymentFrequency === 'biweekly' ? leaseResult.standard.biweeklyBeforeTax : leaseResult.standard.monthlyBeforeTax)} $</div>
+                    <div style="font-size:20px;font-weight:700;color:#E65100;">${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.weeklyBeforeTax : paymentFrequency === 'biweekly' ? leaseResult.standard.biweeklyBeforeTax : leaseResult.standard.monthlyBeforeTax)} $ <span style="font-size:10px;font-weight:400;color:#666;">${lang === 'fr' ? 'avant taxes' : 'before tax'}</span></div>
                     <div style="font-size:10px;color:#666;">TPS: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.tpsOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.standard.tpsOnPayment * 12/26 : leaseResult.standard.tpsOnPayment)} $ | TVQ: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.tvqOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.standard.tvqOnPayment * 12/26 : leaseResult.standard.tvqOnPayment)} $</div>
-                    <div style="font-size:20px;font-weight:700;color:#E65100;">${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.weekly : paymentFrequency === 'biweekly' ? leaseResult.standard.biweekly : leaseResult.standard.monthly)} $</div>
+                    <div style="font-size:11px;color:#333;">${lang === 'fr' ? 'Taxes incluses' : 'Tax included'} : ${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.weekly : paymentFrequency === 'biweekly' ? leaseResult.standard.biweekly : leaseResult.standard.monthly)} $</div>
                     <div style="font-size:10px;color:#c00;">Coût emprunt: ${fmt2(leaseResult.standard.coutEmprunt)} $</div>
                   </div>
                 </div>` : ''}
@@ -1471,9 +1482,9 @@ export default function HomeScreen() {
                   <div style="font-size:12px;font-weight:700;color:#0277BD;">Taux Alternatif ${leaseResult.bestLease === 'alternative' ? '<span style="background:#FFD700;color:#000;font-size:9px;padding:1px 5px;border-radius:6px;">✓</span>' : ''}</div>
                   <div style="font-size:10px;color:#666;">Taux: ${leaseResult.alternative.rate}% | Cash: ${leaseResult.alternative.leaseCash > 0 ? `-${fmt(leaseResult.alternative.leaseCash)} $` : '$0'}</div>
                   <div style="background:#e3f2fd;border-radius:6px;padding:8px;text-align:center;margin-top:6px;">
-                    <div style="font-size:10px;color:#666;">Avant taxes: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.weeklyBeforeTax : paymentFrequency === 'biweekly' ? leaseResult.alternative.biweeklyBeforeTax : leaseResult.alternative.monthlyBeforeTax)} $</div>
+                    <div style="font-size:20px;font-weight:700;color:#0277BD;">${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.weeklyBeforeTax : paymentFrequency === 'biweekly' ? leaseResult.alternative.biweeklyBeforeTax : leaseResult.alternative.monthlyBeforeTax)} $ <span style="font-size:10px;font-weight:400;color:#666;">${lang === 'fr' ? 'avant taxes' : 'before tax'}</span></div>
                     <div style="font-size:10px;color:#666;">TPS: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.tpsOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.alternative.tpsOnPayment * 12/26 : leaseResult.alternative.tpsOnPayment)} $ | TVQ: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.tvqOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.alternative.tvqOnPayment * 12/26 : leaseResult.alternative.tvqOnPayment)} $</div>
-                    <div style="font-size:20px;font-weight:700;color:#0277BD;">${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.weekly : paymentFrequency === 'biweekly' ? leaseResult.alternative.biweekly : leaseResult.alternative.monthly)} $</div>
+                    <div style="font-size:11px;color:#333;">${lang === 'fr' ? 'Taxes incluses' : 'Tax included'} : ${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.weekly : paymentFrequency === 'biweekly' ? leaseResult.alternative.biweekly : leaseResult.alternative.monthly)} $</div>
                     <div style="font-size:10px;color:#c00;">Coût emprunt: ${fmt2(leaseResult.alternative.coutEmprunt)} $</div>
                   </div>
                 </div>` : ''}
@@ -1718,6 +1729,11 @@ export default function HomeScreen() {
     const taxesChosen = option === '1' ? (localResult.taxes || 0) : (localResult.taxesOption2 || 0);
     const accessoriesTotal = accessories.reduce((sum: number, acc: any) => sum + (parseFloat(acc.price) || 0), 0);
     const savingsAmt = localResult.savings || 0;
+    // Le montant en gros est toujours celui AVANT taxes ; le versement taxes incluses est inscrit dessous (2 déc. 2026).
+    const finBeforeTax = (pay: number, n: '1' | '2') => n === '1'
+      ? beforeTaxPayment(pay, localResult.principalOption1 || 0, localResult.taxes || 0)
+      : beforeTaxPayment(pay, localResult.principalOption2 || 0, localResult.taxesOption2 || 0);
+    const paymentBeforeTax = finBeforeTax(payment, option as '1' | '2');
 
     // Format currency helper for inline HTML
     const fmt = (v: number) => v.toLocaleString('fr-CA', { maximumFractionDigits: 0 });
@@ -1761,8 +1777,9 @@ export default function HomeScreen() {
       <div class="card ${bestOpt === n && hasOption2 ? 'best' : ''} ${option === n ? 'chosen' : ''}">
         <div class="card-top"><span class="card-name">Option ${n}</span>${bestOpt === n && hasOption2 ? `<span class="tag">${F ? 'Meilleur choix' : 'Best choice'}</span>` : ''}</div>
         <div class="card-sub">${title}</div>
-        <div class="pay">${fmt2(pay)} $<small>${paymentLabel.toLowerCase()}</small></div>
+        <div class="pay">${fmt2(finBeforeTax(pay, n))} $<small>${paymentLabel.toLowerCase()}, ${F ? 'avant taxes' : 'before tax'}</small></div>
         <table class="mini">
+          ${row(F ? 'Taxes incluses' : 'Tax included', fmt2(pay) + ' $')}
           ${row(F ? 'Rabais' : 'Rebate', rebate > 0 ? '−' + fmt(rebate) + ' $' : '0 $', rebate > 0 ? 'good' : '')}
           ${row(F ? 'Capital financé' : 'Principal', fmt(principal) + ' $')}
           ${row(F ? 'Taux' : 'Rate', rateV + ' %')}
@@ -1777,13 +1794,13 @@ export default function HomeScreen() {
       <div class="card lease ${isBest ? 'best' : ''}">
         <div class="card-top"><span class="card-name">${title}</span>${isBest ? `<span class="tag">${F ? 'Meilleur choix' : 'Best choice'}</span>` : ''}</div>
         <div class="card-sub">${F ? 'Location' : 'Lease'} ${leaseTerm} ${mo}</div>
-        <div class="pay">${fmt2(perFreq(o))} $<small>${paymentLabel.toLowerCase()}</small></div>
+        <div class="pay">${fmt2(perFreqBeforeTax(o))} $<small>${paymentLabel.toLowerCase()}, ${F ? 'avant taxes' : 'before tax'}</small></div>
         <table class="mini">
           ${row('Lease Cash', cash > 0 ? '−' + fmt(cash) + ' $' : '0 $', cash > 0 ? 'good' : '')}
           ${leaseResult.offersBeforeTax > 0 ? row(F ? 'Promos avant taxes' : 'Before-tax offers', '−' + fmt(leaseResult.offersBeforeTax) + ' $', 'good') : ''}
           ${row(F ? 'Taux' : 'Rate', o.rate + ' %')}
-          ${row(F ? 'Avant taxes' : 'Before tax', fmt2(perFreqBeforeTax(o)) + ' $')}
           ${row('TPS + TVQ', fmt2(taxPerFreq(o.tpsOnPayment) + taxPerFreq(o.tvqOnPayment)) + ' $')}
+          ${row(F ? 'Taxes incluses' : 'Tax included', fmt2(perFreq(o)) + ' $')}
         </table>
       </div>`;
     };
@@ -1847,6 +1864,7 @@ export default function HomeScreen() {
           .chosen-box .t { font-size: 11.5px; color: #E3E8F0; }
           .chosen-box .amt { font-size: 34px; font-weight: 700; line-height: 1.1; letter-spacing: -0.5px; }
           .chosen-box .d { font-size: 12px; color: #F0F3F8; }
+          .chosen-box .tx { font-size: 12.5px; font-weight: 700; color: #fff; margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255,255,255,0.25); }
           .cols { display: flex; gap: 16px; margin-top: 12px; }
           .cols > div { flex: 1; min-width: 0; }
           .h2 { border-bottom: 1px solid #10182B; padding-bottom: 2px; margin-bottom: 4px; }
@@ -1924,8 +1942,9 @@ export default function HomeScreen() {
             </div>
             <div class="chosen-box">
               <div class="t">${F ? 'Paiement retenu' : 'Selected payment'} (Option ${option})</div>
-              <div class="amt">${fmt2(payment)} $</div>
-              <div class="d">${paymentLabel}, ${selectedTerm} ${mo} ${F ? 'à' : 'at'} ${rate} %</div>
+              <div class="amt">${fmt2(paymentBeforeTax)} $</div>
+              <div class="d">${paymentLabel}, ${F ? 'avant taxes' : 'before tax'} · ${selectedTerm} ${mo} ${F ? 'à' : 'at'} ${rate} %</div>
+              <div class="tx">${F ? 'Taxes incluses' : 'Tax included'} : ${fmt2(payment)} $</div>
             </div>
           </div>
 
@@ -1965,7 +1984,7 @@ export default function HomeScreen() {
                   ? finCard('2', F ? 'Taux réduit' : 'Reduced rate', altConsumerCashPrint, localResult.principalOption2 || 0, localResult.option2Rate, o2Payment)
                   : `<div class="card na">Option 2<br/>${F ? 'non offerte pour ce véhicule' : 'not offered for this vehicle'}</div>`}
               </div>
-              ${hasOption2 && savingsAmt > 0 ? `<div class="note" style="color:#0B5A37;background:#EAF6EF;border-color:#0E7C4A;">Option ${bestOpt} : ${F ? 'paiement plus bas de' : 'payment lower by'} <b>${fmt2(Math.abs(o1Payment - o2Payment))} $</b> ${paymentLabel.toLowerCase()}</div>` : ''}
+              ${hasOption2 && savingsAmt > 0 ? `<div class="note" style="color:#0B5A37;background:#EAF6EF;border-color:#0E7C4A;">Option ${bestOpt} : ${F ? 'paiement plus bas de' : 'payment lower by'} <b>${fmt2(Math.abs(finBeforeTax(o1Payment, '1') - finBeforeTax(o2Payment, '2')))} $</b> ${paymentLabel.toLowerCase()}, ${F ? 'avant taxes' : 'before tax'}</div>` : ''}
             </div>
           </div>
 
@@ -2018,10 +2037,10 @@ export default function HomeScreen() {
               <div class="lease-line">
                 <span>${F ? 'Résiduel' : 'Residual'} <b>${leaseResult.residualPct} %${leaseResult.kmAdjustment ? ` (+${leaseResult.kmAdjustment} %)` : ''}, ${fmt(Math.round(leaseResult.residualValue))} $</b></span>
               </div>
-              ${leaseResult.leaseSavings > 0 && leaseResult.standard && leaseResult.alternative ? `<div class="note">${leaseResult.bestLease === 'standard' ? 'Std + Lease Cash' : (F ? 'Taux alternatif' : 'Alt. rate')} : ${F ? 'paiement plus bas de' : 'payment lower by'} <b>${fmt2(Math.abs(perFreq(leaseResult.standard) - perFreq(leaseResult.alternative)))} $</b> ${paymentLabel.toLowerCase()}</div>` : ''}
+              ${leaseResult.leaseSavings > 0 && leaseResult.standard && leaseResult.alternative ? `<div class="note">${leaseResult.bestLease === 'standard' ? 'Std + Lease Cash' : (F ? 'Taux alternatif' : 'Alt. rate')} : ${F ? 'paiement plus bas de' : 'payment lower by'} <b>${fmt2(Math.abs(perFreqBeforeTax(leaseResult.standard) - perFreqBeforeTax(leaseResult.alternative)))} $</b> ${paymentLabel.toLowerCase()}, ${F ? 'avant taxes' : 'before tax'}</div>` : ''}
               <div class="versus">
-                <div><div class="t">${F ? 'Meilleure location' : 'Best lease'}</div><div class="v">${fmt2(perFreq(bestLeaseOpt))} $<small>${leaseTerm} ${mo}</small></div></div>
-                <div><div class="t">${F ? 'Meilleur financement' : 'Best financing'}</div><div class="v">${fmt2(bestFinPayment)} $<small>${selectedTerm} ${mo}</small></div></div>
+                <div><div class="t">${F ? 'Meilleure location' : 'Best lease'}</div><div class="v">${fmt2(perFreqBeforeTax(bestLeaseOpt))} $<small>${leaseTerm} ${mo}, ${F ? 'avant taxes' : 'before tax'}</small></div><div class="t">${F ? 'Taxes incluses' : 'Tax included'} : ${fmt2(perFreq(bestLeaseOpt))} $</div></div>
+                <div><div class="t">${F ? 'Meilleur financement' : 'Best financing'}</div><div class="v">${fmt2(finBeforeTax(bestFinPayment, bestOpt === '2' && hasOption2 ? '2' : '1'))} $<small>${selectedTerm} ${mo}, ${F ? 'avant taxes' : 'before tax'}</small></div><div class="t">${F ? 'Taxes incluses' : 'Tax included'} : ${fmt2(bestFinPayment)} $</div></div>
               </div>
             </div>
             <div>
@@ -2069,8 +2088,9 @@ export default function HomeScreen() {
   };
 
   // La feuille en PDF (navigateur seulement) : jointe au texto et au courriel.
+  // 2 déc. 2026 : la fiche du Window Sticker (description du fabricant) suit en page 2 quand elle existe.
   const buildSubmissionPdf = async (): Promise<Blob | null> => {
-    const html = buildPrintHtml({ description: false });   // le PDF joint reste d'une page
+    const html = buildPrintHtml();
     if (!html || Platform.OS !== 'web' || typeof document === 'undefined') return null;
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:816px;height:1056px;border:0;';
@@ -2080,17 +2100,21 @@ export default function HomeScreen() {
       if (!doc) return null;
       doc.open(); doc.write(html); doc.close();
       const started = Date.now();
-      while (Array.from(doc.images).some((im) => !im.complete) && Date.now() - started < 2500) {
+      while (Array.from(doc.images).some((im) => !im.complete) && Date.now() - started < 4000) {
         await new Promise((r) => setTimeout(r, 100));
       }
-      const sheet = doc.getElementById('sheet');
-      if (!sheet) return null;
-      sheet.style.margin = '0';
-      (sheet.style as any).zoom = '1';
-      const canvas = await html2canvas(sheet, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
-      const jpeg: Blob | null = await new Promise((resolve) => canvas.toBlob((b: any) => resolve(b), 'image/jpeg', 0.9));
-      if (!jpeg) return null;
-      return jpegToLetterPdf(new Uint8Array(await jpeg.arrayBuffer()), canvas.width, canvas.height);
+      const sheets = Array.from(doc.querySelectorAll('.sheet')) as HTMLElement[];
+      if (!sheets.length) return null;
+      const pages: PdfPage[] = [];
+      for (const sheet of sheets) {
+        sheet.style.margin = '0';
+        (sheet.style as any).zoom = '1';
+        const canvas = await html2canvas(sheet, { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false });
+        const jpeg: Blob | null = await new Promise((resolve) => canvas.toBlob((b: any) => resolve(b), 'image/jpeg', 0.9));
+        if (!jpeg) { if (!pages.length) return null; break; }
+        pages.push({ jpeg: new Uint8Array(await jpeg.arrayBuffer()), pixelWidth: canvas.width, pixelHeight: canvas.height });
+      }
+      return jpegsToLetterPdf(pages);
     } catch {
       return null;
     } finally {
@@ -4747,6 +4771,9 @@ export default function HomeScreen() {
                               savings: localResult.savings,
                               principal_option1: localResult.principalOption1,
                               principal_option2: localResult.principalOption2,
+                              // Taxes financées : le courriel en déduit le versement avant taxes (2 déc. 2026)
+                              option1_taxes: localResult.taxes || 0,
+                              option2_taxes: localResult.taxesOption2 || 0,
                             }],
                           },
                           selected_term: selectedTerm,
@@ -4789,6 +4816,9 @@ export default function HomeScreen() {
                               monthly: leaseResult.standard.monthly,
                               biweekly: leaseResult.standard.biweekly,
                               weekly: leaseResult.standard.weekly,
+                              monthly_before_tax: leaseResult.standard.monthlyBeforeTax,
+                              biweekly_before_tax: leaseResult.standard.biweeklyBeforeTax,
+                              weekly_before_tax: leaseResult.standard.weeklyBeforeTax,
                               total: leaseResult.standard.total,
                             } : null,
                             alternative: leaseResult.alternative ? {
@@ -4797,6 +4827,9 @@ export default function HomeScreen() {
                               monthly: leaseResult.alternative.monthly,
                               biweekly: leaseResult.alternative.biweekly,
                               weekly: leaseResult.alternative.weekly,
+                              monthly_before_tax: leaseResult.alternative.monthlyBeforeTax,
+                              biweekly_before_tax: leaseResult.alternative.biweeklyBeforeTax,
+                              weekly_before_tax: leaseResult.alternative.weeklyBeforeTax,
                               total: leaseResult.alternative.total,
                             } : null,
                           } : null,
