@@ -25,8 +25,9 @@ export type NewQuote = {
   vehicle: string;
   price: number;
   frequency: 'monthly' | 'biweekly' | 'weekly';
-  financing?: { payment: number; term: number; rate: number } | null;
-  lease?: { payment: number; term: number; kmPerYear: number } | null;
+  // beforeTax : le versement sans taxes, annoncé en premier (2 déc. 2026) ; payment : taxes incluses.
+  financing?: { payment: number; beforeTax?: number; term: number; rate: number } | null;
+  lease?: { payment: number; beforeTax?: number; term: number; kmPerYear: number } | null;
   trade?: string[];
   advisorName?: string;
   links?: string;
@@ -41,6 +42,10 @@ export const newQuoteSms = (q: NewQuote): string => {
     : q.frequency === 'biweekly' ? (fr ? 'aux 2 semaines' : 'every 2 weeks') : (fr ? 'par mois' : 'per month');
   const first = (q.clientName || '').trim().split(/\s+/)[0];
   const rate = (value: number) => String(value).replace('.', fr ? ',' : '.');
+  // Avant taxes d'abord, puis taxes incluses ; une seule ligne si le montant sans taxes manque.
+  const amounts = (p: { payment: number; beforeTax?: number }): string[] => (p.beforeTax && p.beforeTax > 0 && Math.abs(p.beforeTax - p.payment) >= 0.005)
+    ? [`${cad(p.beforeTax, 2)} ${every}, ${fr ? 'avant taxes' : 'before tax'}`, `${cad(p.payment, 2)} ${every}, ${fr ? 'taxes incluses' : 'taxes included'}`]
+    : [`${cad(p.payment, 2)} ${every}${fr ? ', taxes incluses' : ', taxes included'}`];
   const lines = [
     first ? (fr ? `Bonjour ${first},` : `Hello ${first},`) : (fr ? 'Bonjour,' : 'Hello,'),
     '',
@@ -50,11 +55,11 @@ export const newQuoteSms = (q: NewQuote): string => {
     ...(q.trade || []),
     '',
     q.financing ? (fr ? 'Financement' : 'Financing') : '',
-    q.financing ? `${cad(q.financing.payment, 2)} ${every}` : '',
+    ...(q.financing ? amounts(q.financing) : []),
     q.financing ? `${q.financing.term} ${fr ? 'mois à' : 'months at'} ${rate(q.financing.rate)} %` : '',
     '',
     q.lease ? (fr ? 'Location' : 'Lease') : '',
-    q.lease ? `${cad(q.lease.payment, 2)} ${every}, ${fr ? 'taxes incluses' : 'taxes included'}` : '',
+    ...(q.lease ? amounts(q.lease) : []),
     q.lease ? `${q.lease.term} ${fr ? 'mois' : 'months'}, ${q.lease.kmPerYear.toLocaleString('fr-CA')} km ${fr ? 'par an' : 'per year'}` : '',
     '',
     fr ? "Montants à titre indicatif, sous réserve de l'approbation du crédit." : 'Amounts for information only, subject to credit approval.',
