@@ -20,9 +20,16 @@ const fond = require('../assets/images/etradevalue-fond.jpg');
 const auto = require('../assets/images/etradevalue-auto.png');
 const phares = require('../assets/images/etradevalue-phares.png');
 
-// L'auto n'entre qu'une fois par chargement de la page : l'écran d'attente, puis
-// l'écran du calculateur ou de connexion, reprennent l'auto déjà garée.
-let alreadyArrived = false;
+// L'auto n'entre qu'une fois par chargement de la page : quand l'écran d'attente
+// laisse la place au calculateur ou à la connexion, l'auto continue là où elle était
+// (ou reste garée si elle est arrivée), au lieu de recommencer son entrée.
+const DELAY = 250;
+const DRIVE_MS = 1800;
+const BLINK_MS = 400;
+const driveCurve = Easing.bezier(0.16, 0.84, 0.3, 1);
+let startedAt: number | null = null;
+const elapsed = () => (startedAt === null ? 0 : Date.now() - startedAt);
+const arrived = () => startedAt !== null && elapsed() >= DELAY + DRIVE_MS + BLINK_MS;
 
 type Props = {
   width: number;
@@ -32,7 +39,7 @@ type Props = {
 
 export const LogoOpening: React.FC<Props> = ({ width, motion = 'once' }) => {
   const unit = width / LOGO_W;
-  const parked = motion === 'none' || alreadyArrived;
+  const parked = motion === 'none' || arrived();
   const drive = useRef(new Animated.Value(parked ? 1 : 0)).current;
   const lights = useRef(new Animated.Value(parked ? 1 : 0)).current;
 
@@ -47,25 +54,32 @@ export const LogoOpening: React.FC<Props> = ({ width, motion = 'once' }) => {
 
     const start = (reduced: boolean) => {
       if (stopped) return;
-      if (reduced || alreadyArrived) {
-        alreadyArrived = true;
+      if (reduced || arrived()) {
+        if (startedAt === null) startedAt = Date.now() - (DELAY + DRIVE_MS + BLINK_MS);
         drive.setValue(1);
         lights.setValue(1);
         if (!reduced && motion === 'loop') (running = breathe()).start();
         return;
       }
-      const blink = Animated.sequence([
+      if (startedAt === null) startedAt = Date.now();
+      const t = elapsed();
+      const steps: Animated.CompositeAnimation[] = [];
+      if (t < DELAY) steps.push(Animated.delay(DELAY - t));
+      if (t < DELAY + DRIVE_MS) {
+        // Reprise en route : on part de la position actuelle de l'auto.
+        const done = Math.max(0, t - DELAY) / DRIVE_MS;
+        drive.setValue(driveCurve(done));
+        steps.push(to(drive, 1, Math.max(1, DRIVE_MS * (1 - done)), done > 0 ? Easing.out(Easing.cubic) : driveCurve));
+      } else {
+        drive.setValue(1);
+      }
+      steps.push(
         to(lights, 1, 0), Animated.delay(100), to(lights, 0, 0), Animated.delay(100),
         to(lights, 1, 0), Animated.delay(100), to(lights, 0, 0), Animated.delay(100),
         to(lights, 1, 0),
-      ]);
-      running = Animated.sequence([
-        Animated.delay(250),
-        to(drive, 1, 1800, Easing.bezier(0.16, 0.84, 0.3, 1)),
-        blink,
-      ]);
+      );
+      running = Animated.sequence(steps);
       running.start(({ finished }) => {
-        alreadyArrived = true;
         if (finished && !stopped && motion === 'loop') (running = breathe()).start();
       });
     };
