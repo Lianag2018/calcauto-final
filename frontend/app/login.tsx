@@ -9,13 +9,15 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
-import { GaugeMark } from '../components/GaugeMark';
+import { LogoOpening } from '../components/LogoOpening';
 
 export default function LoginScreen() {
+  const { width: windowWidth } = useWindowDimensions();
   const { login, register } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState('');
@@ -90,7 +92,7 @@ export default function LoginScreen() {
         >
           <View style={styles.header}>
             <View style={styles.logoContainer}>
-              <GaugeMark size={150} motion="once" />
+              <LogoOpening width={Math.round(Math.max(260, Math.min(windowWidth * 0.86, 460)))} motion="once" />
             </View>
             <Text style={styles.logoText}>
               Calc<Text style={styles.logoTextGold}>Auto</Text>

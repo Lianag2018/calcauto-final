@@ -278,6 +278,9 @@ Gere tout le cycle d'authentification :
 - Verification automatique du token au demarrage
 - Detection du role admin
 
+#### `components/LogoOpening.tsx` - Ouverture : logo eTradeValue anime (3 dec. 2026)
+Remplace le compte-tours RPM partout ou il s'ouvrait : ecran d'attente (`app/_layout.tsx`), ecran du calculateur (`AnimatedSplashScreen`, `OpeningMark`) et ecran de connexion (`app/login.tsx`). Le logo reste tel quel (rectangle, texte a gauche) ; seule l'auto du logo entre par la droite, se gare dans le cadran et allume ses phares avant et ses feux arriere. Images tirees du logo d'origine : `assets/images/etradevalue-fond.jpg` (logo sans l'auto), `etradevalue-auto.png` (auto decoupee, x 700, y 160, 460 x 180 sur 1234 x 366), `etradevalue-phares.png` (lumiere, bande qui deborde de 280 a gauche pour le faisceau). L'auto n'entre qu'une fois par chargement de page : les ecrans suivants la reprennent garee, pour ne jamais voir deux ouvertures de suite. Mouvement reduit du telephone : image fixe, phares allumes. Le petit cadran de 26 px dans l'en-tete du calculateur (`GaugeMark size={26}`) reste : c'est une icone, pas une ouverture.
+
 #### `app/(tabs)/_layout.tsx` - Navigation
 Configure les 4 onglets de l'application :
 1. **Calcul** (`index.tsx`) - Calculateur de financement. Accessoires (2 dec. 2026) : la description prend la place libre (`minWidth: 0`), le prix garde 96 px, pour que le prix reste visible sur un cellulaire.

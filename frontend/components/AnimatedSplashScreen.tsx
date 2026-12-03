@@ -1,23 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Animated, useWindowDimensions } from 'react-native';
-import { GaugeMark } from './GaugeMark';
+import { LogoOpening } from './LogoOpening';
 
-// Un seul écran d'ouverture, du premier instant jusqu'au calculateur prêt : le même
-// compte-tours, à la même taille et à la même place, avec le nom dessous.
+// Un seul écran d'ouverture, du premier instant jusqu'au calculateur prêt : le logo
+// eTradeValue, dont l'auto entre par la droite et allume ses phares. Plus de compte-tours.
 export const OpeningMark: React.FC<{ motion?: 'once' | 'loop'; note?: string }> = ({ motion = 'loop', note }) => {
-  const { width, height } = useWindowDimensions();
-  // Le cadran remplit presque la largeur du téléphone, sans devenir géant sur un grand écran.
-  const gaugeSize = Math.round(Math.max(200, Math.min(width * 0.86, height * 0.5, 380)));
+  const { width } = useWindowDimensions();
+  // Le logo remplit presque la largeur du téléphone, sans devenir géant sur un grand écran.
+  const logoWidth = Math.round(Math.max(280, Math.min(width * 0.92, 620)));
   return (
     <View style={styles.mark}>
-      <GaugeMark size={gaugeSize} motion={motion} />
-      <View style={styles.nameBlock}>
-        <Text style={styles.name}>
-          Calc<Text style={styles.nameGold}>Auto</Text>
-        </Text>
-        <Text style={styles.by}>par eTradeValue</Text>
-      </View>
-      {/* La place de la note est toujours réservée : le cadran ne bouge pas quand elle apparaît. */}
+      <LogoOpening width={logoWidth} motion={motion} />
+      {/* La place de la note est toujours réservée : le logo ne bouge pas quand elle apparaît. */}
       <Text style={styles.note}>{note || ' '}</Text>
     </View>
   );
@@ -64,24 +58,6 @@ const styles = StyleSheet.create({
   },
   mark: {
     alignItems: 'center',
-  },
-  nameBlock: {
-    alignItems: 'center',
-    marginTop: 14,
-  },
-  name: {
-    fontSize: 30,
-    fontWeight: '700',
-    letterSpacing: -0.6,
-    color: '#f4f1ea',
-  },
-  nameGold: {
-    color: '#e6c65a',
-  },
-  by: {
-    marginTop: 4,
-    fontSize: 13,
-    color: '#b9c0cc',
   },
   note: {
     color: '#b9c0cc',
