@@ -556,6 +556,20 @@ Compte proprietaire (4 dec. 2026, demande de Daniel : ses calculs manquaient) : 
 comme un vendeur de SA concession, la premiere de `CALCAUTO_ADMIN_DEALERS` (`owner_dealer()`), jamais d'une
 autre. Son nom de vendeur : `etv_username` s'il est relie, sinon `admin` (le super-admin d'eTradeValue).
 Un autre compte `is_admin` reste exclu.
+Onglet « Relances » d'eTradeValue (4 dec. 2026) : la meme lecture sert aussi a la liste des relances d'un
+conseiller ; eTradeValue ne lui montre que les siennes (filtre par `seller`), le directeur et l'admin voient
+toute la concession. Ajouts : `notes` de chaque soumission et `followups` des contacts (relances d'evaluation
+2-7-15 jours pas encore faites : `day`, `due`).
+
+### Onglet « Relances » d'eTradeValue : « Fait » et « Plus tard » (4 dec. 2026)
+`POST /api/etv/crm-action`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET`, prefixe `crm:`).
+Corps : `dealer`, `actor` (nom eTradeValue), `scope` (`seller` ou `manager`), `kind` (`submission` ou `followup`),
+`id`, `day` (relance d'evaluation), `action` (`done` ou `snooze`), `until` (Plus tard), `note` (500 car. max).
+`services/etv_crm.py` reverifie tout : la relance appartient a un vendeur de CETTE concession (memes regles que
+« Mon equipe ») ; un conseiller (`seller`) ne touche que les siennes, sinon 404. « Fait » suit la regle de
+`PUT /submissions/{id}/done` (suite 2-7-30 jours, double clic ignore) ; « Plus tard » deplace seulement la date
+(entre maintenant et un an). Une note s'ajoute a la fin des notes, datee et signee, sans effacer les anciennes.
+Rien n'est envoye au client. Essais : `tests/test_etv_crm.py`.
 
 ### Flux d'une soumission envoyee par courriel vers le CRM
 
