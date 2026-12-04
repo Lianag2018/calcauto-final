@@ -547,11 +547,15 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
 `POST /api/etv/team-crm {dealer}`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET`,
 prefixe `team:` sur l'heure et le corps ; une signature de transfert est refusee ici). eTradeValue a deja
 verifie que la personne est directeur ou admin de cette concession. `services/etv_team.py` LIT seulement :
-comptes `dealer_slug` = cette concession (jamais l'administrateur CalcAuto, la demo ni une autre concession),
+comptes `dealer_slug` = cette concession (jamais la demo, un autre admin ni une autre concession),
 leurs soumissions (client, telephone, courriel, vehicule, prix, paiement, statut, date, rappel) et leurs
 contacts (avec `etv_eval_id`), les plus recents d'abord, 2000 au plus chacun (`truncated`). Pas de
 `calculator_state`, pas d'`owner_id`. eTradeValue jumelle ensuite avec les reprises (numero d'evaluation,
 puis telephone, puis courriel). Essais : `tests/test_etv_team.py`.
+Compte proprietaire (4 dec. 2026, demande de Daniel : ses calculs manquaient) : le compte `ADMIN_EMAIL` compte
+comme un vendeur de SA concession, la premiere de `CALCAUTO_ADMIN_DEALERS` (`owner_dealer()`), jamais d'une
+autre. Son nom de vendeur : `etv_username` s'il est relie, sinon `admin` (le super-admin d'eTradeValue).
+Un autre compte `is_admin` reste exclu.
 
 ### Flux d'une soumission envoyee par courriel vers le CRM
 

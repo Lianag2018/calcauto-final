@@ -37,6 +37,12 @@ class Col:
             return rows
         return SimpleNamespace(to_list=to_list)
 
+    async def find_one(self, q):
+        for r in self.rows:
+            if all(r.get(k) == v for k, v in q.items()):
+                return dict(r)
+        return None
+
     def __getattr__(self, name):
         if name.startswith(("insert", "update", "delete", "replace")):
             raise AssertionError("aucune écriture attendue")
@@ -48,7 +54,8 @@ def _db():
         {"id": "u1", "dealer_slug": "kennebec", "etv_username": "marc", "etv_name": "Marc", "email": "marc@kennebec.etradevalue"},
         {"id": "u2", "dealer_slug": "kennebec", "etv_username": "julie", "etv_name": "Julie", "email": "julie@x.ca"},
         {"id": "u3", "dealer_slug": "weedon", "etv_username": "paul", "email": "paul@weedon.etradevalue"},
-        {"id": "adm", "dealer_slug": "kennebec", "is_admin": True, "email": "admin@calcauto.ca"},
+        {"id": "adm", "is_admin": True, "email": "admin@calcauto.ca", "name": "Proprietaire"},
+        {"id": "adm2", "dealer_slug": "kennebec", "is_admin": True, "email": "autre-admin@x.ca"},
         {"id": "demo", "dealer_slug": "kennebec", "email": DEMO_EMAIL},
     ]
     subs = [
@@ -60,6 +67,7 @@ def _db():
         {"id": "s3", "owner_id": "u3", "client_name": "Weedon", "submission_date": datetime(2026, 12, 2)},
         {"id": "s4", "owner_id": "adm", "client_name": "Admin", "submission_date": datetime(2026, 12, 2)},
         {"id": "s5", "owner_id": "demo", "client_name": "Démo", "submission_date": datetime(2026, 12, 2)},
+        {"id": "s6", "owner_id": "adm2", "client_name": "Autre admin", "submission_date": datetime(2026, 12, 2)},
     ]
     contacts = [
         {"id": "c1", "owner_id": "u1", "name": "Luc", "phone": "4185550101", "source": "etv", "etv_eval_id": "ev-1",
@@ -73,17 +81,45 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def test_seulement_la_concession_jamais_admin_demo_ni_autre():
+def test_seulement_la_concession_jamais_demo_ni_autre(monkeypatch):
+    monkeypatch.delenv("CALCAUTO_ADMIN_DEALERS", raising=False)
     out = run(t.team_crm(_db(), "kennebec", "admin@calcauto.ca"))
-    assert [s["id"] for s in out["submissions"]] == ["s2", "s1"]  # plus récent d'abord
+    # s4 = compte propriétaire (sa concession : Kennebec par défaut) ; jamais démo, autre admin ni Weedon.
+    assert [s["id"] for s in out["submissions"]] == ["s2", "s4", "s1"]  # plus récent d'abord
     assert [c["id"] for c in out["contacts"]] == ["c1"]
-    assert {s["username"] for s in out["sellers"]} == {"marc", "julie"}
-    s1 = out["submissions"][1]
+    assert {s["username"] for s in out["sellers"]} == {"marc", "julie", "admin"}
+    s1 = out["submissions"][2]
     assert s1["seller"] == "marc" and s1["vehicle"] == "2026 Ram 1500" and s1["payment_monthly"] == 899.5
     assert s1["reminder_date"].startswith("2026-12-04") and s1["reminder_done"] is False
     assert "calculator_state" not in s1 and "owner_id" not in s1
+    assert out["submissions"][1]["seller"] == "admin" and out["submissions"][1]["seller_name"] == "Proprietaire"
     assert out["contacts"][0]["etv_eval_id"] == "ev-1"
     assert out["truncated"] is False
+
+
+def test_proprietaire_seulement_dans_sa_concession(monkeypatch):
+    monkeypatch.delenv("CALCAUTO_ADMIN_DEALERS", raising=False)
+    weedon = run(t.team_crm(_db(), "weedon", "admin@calcauto.ca"))
+    assert [s["id"] for s in weedon["submissions"]] == ["s3"]
+    monkeypatch.setenv("CALCAUTO_ADMIN_DEALERS", "weedon,kennebec")
+    assert "s4" in [s["id"] for s in run(t.team_crm(_db(), "weedon", "admin@calcauto.ca"))["submissions"]]
+    assert "s4" not in [s["id"] for s in run(t.team_crm(_db(), "kennebec", "admin@calcauto.ca"))["submissions"]]
+
+
+def test_proprietaire_relie_garde_son_nom_etv(monkeypatch):
+    monkeypatch.delenv("CALCAUTO_ADMIN_DEALERS", raising=False)
+    db = _db()
+    for u in db.users.rows:
+        if u["id"] == "adm":
+            u["etv_username"] = "dgiroux"
+    out = run(t.team_crm(db, "kennebec", "admin@calcauto.ca"))
+    assert [s["seller"] for s in out["submissions"] if s["id"] == "s4"] == ["dgiroux"]
+
+
+def test_sans_courriel_proprietaire_aucun_admin(monkeypatch):
+    monkeypatch.delenv("CALCAUTO_ADMIN_DEALERS", raising=False)
+    out = run(t.team_crm(_db(), "kennebec"))
+    assert [s["id"] for s in out["submissions"]] == ["s2", "s1"]
 
 
 def test_concession_sans_vendeur():
@@ -94,7 +130,7 @@ def test_concession_sans_vendeur():
 def test_plafond(monkeypatch):
     monkeypatch.setattr(t, "MAX_ROWS", 1)
     out = run(t.team_crm(_db(), "kennebec", "admin@calcauto.ca"))
-    assert [s["id"] for s in out["submissions"]] == ["s2"] and out["truncated"] is True
+    assert len(out["submissions"]) == 1 and out["truncated"] is True
 
 
 def _signed(body, stamp=None, secret=SECRET):
