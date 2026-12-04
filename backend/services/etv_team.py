@@ -2,8 +2,10 @@
 
 Demandé par eTradeValue, de serveur à serveur, avec la clé partagée — eTradeValue a déjà vérifié
 que la personne est directeur ou admin de cette concession. CalcAuto ne fait que LIRE :
-  - seulement les comptes de cette concession (`dealer_slug`), jamais l'administrateur de CalcAuto,
-    la démo ni une autre concession ;
+  - seulement les comptes de cette concession (`dealer_slug`), jamais la démo ni une autre concession ;
+  - le compte propriétaire de CalcAuto (`ADMIN_EMAIL`) compte comme un vendeur de SA concession :
+    la première de `CALCAUTO_ADMIN_DEALERS` (4 déc. 2026, demande de Daniel : ses calculs manquaient
+    dans « Mon équipe »). Il n'apparaît jamais dans une autre concession ;
   - les soumissions (calculs) et les contacts de ces comptes, les plus récents d'abord, plafonnés ;
   - rien n'est écrit, rien n'est envoyé.
 eTradeValue jumelle ensuite ces fiches avec les reprises de la même concession.
@@ -11,6 +13,7 @@ eTradeValue jumelle ensuite ces fiches avec les reprises de la même concession.
 import hashlib
 import hmac
 import json
+import os
 import re
 import time
 
@@ -59,14 +62,33 @@ def _number(value):
     return n if n == n else None  # NaN exclu
 
 
+def owner_dealer() -> str:
+    """Concession du propriétaire de CalcAuto : la première de CALCAUTO_ADMIN_DEALERS."""
+    for d in (os.environ.get("CALCAUTO_ADMIN_DEALERS") or "kennebec").split(","):
+        if d.strip():
+            return d.strip().lower()
+    return ""
+
+
 async def _sellers(db, dealer, admin_email):
     users = await db.users.find({"dealer_slug": dealer}).to_list(None)
+    owner = None
+    if admin_email and dealer == owner_dealer():
+        owner = await db.users.find_one({"email": admin_email})
     out = {}
     for u in users:
-        if u.get("is_admin") or u.get("email") in (admin_email, DEMO_EMAIL) or u.get("dealer_slug") != dealer:
+        if u.get("email") == DEMO_EMAIL or u.get("dealer_slug") != dealer:
             continue
+        if u.get("is_admin") or (admin_email and u.get("email") == admin_email):
+            continue  # un admin n'entre que par le compte propriétaire, plus bas
         out[u["id"]] = {"username": _text(u.get("etv_username"), 80),
                         "name": _text(u.get("etv_name") or u.get("name") or u.get("etv_username"), 80)}
+    if owner and owner.get("id") and owner.get("email") == admin_email and not owner.get("is_blocked"):
+        # Nom de compte eTradeValue du propriétaire : le sien s'il est relié, sinon « admin »
+        # (le super-admin d'eTradeValue), pour que ses calculs aient un vendeur dans le filtre.
+        username = _text(owner.get("etv_username"), 80) or "admin"
+        out[owner["id"]] = {"username": username,
+                            "name": _text(owner.get("etv_name") or owner.get("name") or username, 80)}
     return out
 
 
