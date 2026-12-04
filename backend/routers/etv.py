@@ -18,7 +18,7 @@ from services.etv_link import (ETV_PROFILE_KEYS, LinkError, account_email, etv_p
                                is_etv_only_account, is_import_owner, link_refusal, listing_request, owns_followups, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
-from services import etv_transfer
+from services import etv_team, etv_transfer
 
 router = APIRouter()
 
@@ -304,5 +304,19 @@ async def transfer_crm(request: Request, x_calcauto_timestamp: str = Header(defa
     try:
         req = etv_transfer.verify_transfer(raw, x_calcauto_timestamp, x_calcauto_signature)
         return {"success": True, "moved": await etv_transfer.transfer(db, req, ADMIN_EMAIL)}
+    except LinkError as err:
+        raise _http_error(err) from None
+
+
+@router.post("/etv/team-crm")
+async def team_crm(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                   x_calcauto_signature: str = Header(default="")):
+    """Vue « Mon équipe » d'eTradeValue : calculs et contacts des vendeurs d'une concession. Lecture seule."""
+    raw = await request.body()
+    if len(raw) > 1024:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        dealer = etv_team.verify_team(raw, x_calcauto_timestamp, x_calcauto_signature)
+        return await etv_team.team_crm(db, dealer, ADMIN_EMAIL)
     except LinkError as err:
         raise _http_error(err) from None
