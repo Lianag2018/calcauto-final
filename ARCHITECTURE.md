@@ -905,3 +905,13 @@ Le tri est ecrit dans `backend/tests/conftest.py`. Aucun fichier n'est ignore en
 ---
 
 *Document mis a jour le 30 novembre 2026 pour CalcAuto AiPro*
+
+## Véhicule choisi → véhicule convoité dans eTradeValue (4 déc. 2026)
+
+Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un véhicule pour un dossier d'évaluation, la fiche eTradeValue doit suivre.
+
+- Calculateur (`frontend/app/(tabs)/index.tsx`) : un dossier ouvert est retenu (`linkedDossier` : numéro de fiche, nom du client, véhicule déjà convoité). Choisir un autre véhicule de l'inventaire appelle `pairDesired` ; taper un autre nom de client détache le dossier (aucune autre fiche n'est touchée).
+- Clients (`clients.tsx`) : le jumelage existant passe par la même route.
+- Serveur (`routers/etv.py` `pair_desired_vehicle`) : garde le choix ici (`desired_local`) puis l'envoie à eTradeValue (`_push_desired`, au mieux : si eTradeValue ne répond pas, rien ne bloque). Un retrait (choix vide) reste local : CalcAuto n'efface jamais ce qui a été noté dans eTradeValue.
+- Appel signé `desired_request` (`services/etv_link.py`) : la signature couvre concession, conseiller, rôle, fiche, véhicule, prix (`price_text`, dollars entiers) et description. eTradeValue : `PUT /api/calcauto/dossiers/{id}/desired`, mêmes droits que la liste des dossiers.
+- Tests : `backend/tests/test_etv_desired_push.py`.

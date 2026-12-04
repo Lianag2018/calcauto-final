@@ -193,6 +193,31 @@ def dossiers_request(user: Dict[str, Any], now: Optional[float] = None) -> Dict[
     }
 
 
+def price_text(value: Any) -> str:
+    """Prix tel qu'il est signé des deux côtés : dollars entiers, ou vide (même règle dans eTradeValue)."""
+    try:
+        amount = float(value)
+    except (TypeError, ValueError):
+        return ""
+    return str(int(round(amount))) if amount > 0 else ""
+
+
+def desired_request(user: Dict[str, Any], eval_id: str, chosen: Dict[str, Any], now: Optional[float] = None) -> Dict[str, Any]:
+    """Appel signé qui inscrit le véhicule choisi ici comme véhicule convoité de l'évaluation
+    dans eTradeValue (4 déc. 2026) : la fiche, la feuille de travail et le CRM restent pareils.
+    La signature couvre le dossier, le véhicule, le prix et la description."""
+    base = dossiers_request(user, now)
+    params, stamp = base["params"], base["headers"]["X-CalcAuto-Timestamp"]
+    eval_id = str(eval_id or "").strip()
+    if not eval_id:
+        raise LinkError(400, "Dossier manquant.")
+    stock, label, price = chosen.get("stock") or "", chosen.get("label") or "", chosen.get("price")
+    message = (f"desired:{stamp}:{params['dealer']}:{params['username']}:{params['role']}:"
+               f"{eval_id}:{stock}:{price_text(price)}:{label}")
+    return {"params": params, "json": {"stock": stock, "label": label, "price": price},
+            "headers": {"X-CalcAuto-Timestamp": stamp, "X-CalcAuto-Signature": sign(link_secret(), message)}}
+
+
 def listing_request(user: Dict[str, Any], stock: str, now: Optional[float] = None) -> Dict[str, Any]:
     """Appel signé qui demande à eTradeValue la fiche publique d'un véhicule."""
     stock = str(stock or "").strip()[:40]

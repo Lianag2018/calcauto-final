@@ -29,7 +29,7 @@ import html2canvas from 'html2canvas';
 // Import components and i18n
 import { AnimatedSplashScreen } from '../../components/AnimatedSplashScreen';
 import { GaugeMark } from '../../components/GaugeMark';
-import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
+import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, pairDesired, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
 import { TradeInfo, tradeFacts, tradeForClient, tradeFromDossier, tradeSmsLines } from '../../utils/tradeVehicle';
@@ -1030,6 +1030,9 @@ export default function HomeScreen() {
   // dossier : client, reprise et véhicule convoité remplissent le calculateur.
   const [pendingDossier, setPendingDossier] = useState<Dossier | null>(null);
   const [dossierNote, setDossierNote] = useState('');
+  // 4 déc. 2026 — Dossier ouvert dans le calculateur : le véhicule que le conseiller choisit
+  // devient le véhicule convoité de la fiche dans eTradeValue (fiche, feuille de travail, CRM).
+  const [linkedDossier, setLinkedDossier] = useState<{ evalId: string; name: string; stock: string } | null>(null);
 
   useFocusEffect(useCallback(() => {
     let cancelled = false;
@@ -1065,6 +1068,7 @@ export default function HomeScreen() {
     const d = pendingDossier;
     setPendingDossier(null);
     setClientName(d.name);
+    setLinkedDossier({ evalId: d.evalId, name: d.name, stock: '' });
     setClientPhone(d.phone);
     setClientEmail(d.email);
     setPrixEchange(d.trade?.value ? String(Math.round(d.trade.value)) : '');
@@ -1074,6 +1078,8 @@ export default function HomeScreen() {
     let note = fr ? `Dossier de ${d.name} chargé.` : `${d.name}'s file loaded.`;
     if (wanted) {
       const vehicle = inventoryList.find((v: any) => String(v.stock_no).toUpperCase() === wanted.stock.toUpperCase());
+      // Le véhicule déjà convoité n'a pas à être renvoyé à eTradeValue.
+      if (vehicle) setLinkedDossier({ evalId: d.evalId, name: d.name, stock: wanted.stock.toUpperCase() });
       if (!vehicle) {
         note += fr ? ` Le véhicule convoité #${wanted.stock} n'est plus dans l'inventaire.` : ` Wanted vehicle #${wanted.stock} is no longer in stock.`;
       } else if (vehicle.type === 'occasion') {
@@ -1100,6 +1106,27 @@ export default function HomeScreen() {
     }
     setDossierNote(note);
   }, [pendingDossier, programsLoading, inventoryLoaded, inventoryList, programs]);
+
+  // Autre client tapé à la main (ou formulaire vidé) : le dossier n'est plus celui-là.
+  useEffect(() => {
+    if (linkedDossier && clientName.trim() !== linkedDossier.name.trim()) setLinkedDossier(null);
+  }, [clientName, linkedDossier]);
+
+  // Véhicule choisi pour le dossier ouvert → véhicule convoité de la fiche eTradeValue.
+  useEffect(() => {
+    const vehicle: any = selectedInventory;
+    const stock = String(vehicle?.stock_no || '').trim().toUpperCase();
+    if (!linkedDossier || !stock || stock === linkedDossier.stock) return;
+    const target = linkedDossier.evalId;
+    setLinkedDossier({ ...linkedDossier, stock });
+    const label = [vehicle.year, vehicle.brand, vehicle.model, vehicle.trim].filter(Boolean).join(' ');
+    const price = Number(vehicle.asking_price || vehicle.msrp) || null;
+    (async () => {
+      const token = await getToken();
+      if (!token) return;
+      await pairDesired({ Authorization: `Bearer ${token}` }, target, { stock, label, price });
+    })();
+  }, [selectedInventory, linkedDossier]);
 
   // ----- Véhicule d'occasion -----
   // Pas de programme du fabricant : on fabrique une « ligne » sans rabais dont le
