@@ -543,6 +543,16 @@ Règle en place : Fiat 500 (tous les modèles « 500… »), 7 000 $ taxes inclu
 `transferred_from`. Rien n'est efface. Les dossiers d'evaluation d'un autre conseiller ne suivent pas. Un compte
 personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAuto sont fermees s'il est desactive.
 
+### Vue « Mon equipe » d'eTradeValue : lecture des calculs d'une concession (3 dec. 2026)
+`POST /api/etv/team-crm {dealer}`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET`,
+prefixe `team:` sur l'heure et le corps ; une signature de transfert est refusee ici). eTradeValue a deja
+verifie que la personne est directeur ou admin de cette concession. `services/etv_team.py` LIT seulement :
+comptes `dealer_slug` = cette concession (jamais l'administrateur CalcAuto, la demo ni une autre concession),
+leurs soumissions (client, telephone, courriel, vehicule, prix, paiement, statut, date, rappel) et leurs
+contacts (avec `etv_eval_id`), les plus recents d'abord, 2000 au plus chacun (`truncated`). Pas de
+`calculator_state`, pas d'`owner_id`. eTradeValue jumelle ensuite avec les reprises (numero d'evaluation,
+puis telephone, puis courriel). Essais : `tests/test_etv_team.py`.
+
 ### Flux d'une soumission envoyee par courriel vers le CRM
 
 ```
