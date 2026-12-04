@@ -18,7 +18,7 @@ from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, acc
                                is_etv_only_account, is_import_owner, link_refusal, listing_request, owns_followups, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
-from services import etv_team, etv_transfer
+from services import etv_crm, etv_team, etv_transfer
 
 router = APIRouter()
 
@@ -322,6 +322,20 @@ async def transfer_crm(request: Request, x_calcauto_timestamp: str = Header(defa
     try:
         req = etv_transfer.verify_transfer(raw, x_calcauto_timestamp, x_calcauto_signature)
         return {"success": True, "moved": await etv_transfer.transfer(db, req, ADMIN_EMAIL)}
+    except LinkError as err:
+        raise _http_error(err) from None
+
+
+@router.post("/etv/crm-action")
+async def crm_action(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                     x_calcauto_signature: str = Header(default="")):
+    """Onglet « Relances » d'eTradeValue : « Fait » ou « Plus tard » sur une relance. Rien n'est envoyé au client."""
+    raw = await request.body()
+    if len(raw) > 4096:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        req = etv_crm.verify_action(raw, x_calcauto_timestamp, x_calcauto_signature)
+        return await etv_crm.act(db, req, ADMIN_EMAIL)
     except LinkError as err:
         raise _http_error(err) from None
 

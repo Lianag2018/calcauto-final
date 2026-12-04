@@ -99,6 +99,15 @@ async def _newest(collection, owner_ids, date_field):
     return rows[:MAX_ROWS], len(rows) > MAX_ROWS
 
 
+def _pending_followups(contact):
+    """Relances d'évaluation pas encore faites (2, 7, 15 jours), pour l'onglet Relances (4 déc. 2026)."""
+    out = []
+    for step in contact.get("followups") or []:
+        if isinstance(step, dict) and not step.get("done") and isinstance(step.get("day"), int) and step.get("due"):
+            out.append({"day": step["day"], "due": _iso(step["due"])})
+    return out
+
+
 async def team_crm(db, dealer, admin_email="") -> dict:
     sellers = await _sellers(db, dealer, admin_email)
     ids = list(sellers)
@@ -123,12 +132,14 @@ async def team_crm(db, dealer, admin_email="") -> dict:
             "term": r.get("term") if isinstance(r.get("term"), int) else None,
             "status": _text(r.get("status"), 40), "submission_date": _iso(r.get("submission_date")),
             "reminder_date": _iso(r.get("reminder_date")), "reminder_done": bool(r.get("reminder_done")),
+            "notes": _text(r.get("notes"), 1000) or None,
         } for r in subs],
         "contacts": [{
             "id": _text(r.get("id"), 64), **seller(r),
             "name": _text(r.get("name")), "phone": _text(r.get("phone"), 40), "email": _text(r.get("email"), 160),
             "source": _text(r.get("source"), 40), "created_at": _iso(r.get("created_at")),
             "etv_eval_id": _text(r.get("etv_eval_id"), 64) or None,
+            "followups": _pending_followups(r),
         } for r in contacts],
         "truncated": cut_s or cut_c,
     }
