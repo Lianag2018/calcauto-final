@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from database import db, ADMIN_EMAIL
 from dependencies import generate_token, get_current_user, hash_password
-from services.etv_link import (ETV_PROFILE_KEYS, LinkError, account_email, etv_profile_fields, browser_key_hash, calendar_feed, contact_from_dossier,
+from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, account_email, etv_profile_fields, browser_key_hash, calendar_feed, contact_from_dossier,
                                dossiers_request, effective_desired, followup_plan, is_calcauto_admin,
                                is_etv_only_account, is_import_owner, link_refusal, listing_request, owns_followups, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
@@ -206,7 +206,25 @@ async def pair_desired_vehicle(eval_id: str, body: DesiredPairing, authorization
     else:
         await db.contacts.update_one(key, {"$unset": {"desired_local": ""}})
     contact = await db.contacts.find_one(key)
-    return {"success": True, "desired": effective_desired(contact or {}), "desired_paired": bool(chosen)}
+    etv_updated = await _push_desired(user, eval_id, chosen) if chosen else False
+    return {"success": True, "desired": effective_desired(contact or {}), "desired_paired": bool(chosen),
+            "etv_updated": etv_updated}
+
+
+async def _push_desired(user: dict, eval_id: str, chosen: dict) -> bool:
+    """Le véhicule choisi ici devient le véhicule convoité de la fiche dans eTradeValue.
+    Au mieux : si eTradeValue ne répond pas, le choix reste gardé ici et rien ne bloque."""
+    try:
+        request = desired_request(user, eval_id, chosen)
+    except LinkError:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.put(f"{_etv_api_url()}/api/calcauto/dossiers/{eval_id}/desired",
+                                        params=request["params"], headers=request["headers"], json=request["json"])
+        return response.status_code == 200
+    except httpx.HTTPError:
+        return False
 
 
 @router.get("/etv/listing")
