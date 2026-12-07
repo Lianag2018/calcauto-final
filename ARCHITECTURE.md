@@ -929,3 +929,13 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Serveur (`routers/etv.py` `pair_desired_vehicle`) : garde le choix ici (`desired_local`) puis l'envoie à eTradeValue (`_push_desired`, au mieux : si eTradeValue ne répond pas, rien ne bloque). Un retrait (choix vide) reste local : CalcAuto n'efface jamais ce qui a été noté dans eTradeValue.
 - Appel signé `desired_request` (`services/etv_link.py`) : la signature couvre concession, conseiller, rôle, fiche, véhicule, prix (`price_text`, dollars entiers) et description. eTradeValue : `PUT /api/calcauto/dossiers/{id}/desired`, mêmes droits que la liste des dossiers.
 - Tests : `backend/tests/test_etv_desired_push.py`.
+
+## Ouvrir un calcul par lien depuis les Relances d'eTradeValue (7 déc. 2026)
+
+- La carte Relance d'eTradeValue ouvre `calcauto-final.vercel.app/#etv=<billet>&soumission=<id>`.
+- `contexts/AuthContext.tsx` (`loginWithEtvTicket`) échange le billet, puis appelle
+  `GET /api/submissions/{id}/open` et dépose l'état du calcul sous `calcauto_restore_state`.
+  Le calculateur (`app/(tabs)/index.tsx`, `checkForRestore`) l'ouvre prérempli, comme le bouton « Ouvrir » de la fiche client.
+- `utils/openSubmission.ts` construit cet état (complet, ou partiel pour un ancien calcul) ; partagé avec `clients.tsx`.
+- `services/open_submission.py` : le conseiller ouvre ses calculs ; le directeur ou l'administrateur
+  ouvre ceux de son équipe ; jamais un calcul d'une autre concession (404).

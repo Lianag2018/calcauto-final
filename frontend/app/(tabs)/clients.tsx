@@ -30,6 +30,7 @@ import { byRecentActivity } from '../../utils/clientOrder';
 import { Dossier, dossierFromContact, evaluationDateLabel, tradeLabel, desiredLabel, queueDossier, syncDossiers, pairDesired, DossierDesired, Followup, fetchFollowups, completeFollowup, followupCalendarUrl } from '../../utils/etvDossier';
 
 import { API_URL } from '../../utils/api';
+import { RESTORE_KEY, hasFullState, restoreStateFor } from '../../utils/openSubmission';
 
 interface Submission {
   id: string;
@@ -1643,65 +1644,26 @@ export default function ClientsScreen() {
   };
 
   // Le client de la soumission suit dans le calculateur : on ne le redemande pas à l'impression.
-  const clientOf = (sub: Submission) => ({
-    clientName: sub.client_name || '',
-    clientEmail: sub.client_email || '',
-    clientPhone: sub.client_phone || '',
-  });
-
   const openSubmissionInCalculator = async (sub: Submission) => {
-    if (sub.calculator_state && typeof sub.calculator_state === 'object') {
-      await AsyncStorage.setItem('calcauto_restore_state', JSON.stringify({ ...sub.calculator_state, ...clientOf(sub) }));
-      router.push('/(tabs)');
-    } else {
-      // Old submission without full state - reconstruct partial state from available fields
-      try {
-        const headers = await getAuthHeaders();
-        // Try to find a matching program to get rate data
-        let matchedProgram = null;
+    try {
+      let programs: any[] = [];
+      if (!hasFullState(sub)) {
+        // Ancien calcul sans état complet : on cherche le programme du même véhicule.
         try {
-          const progResp = await axios.get(`${API_URL}/api/programs`, { headers });
-          const allProgs = progResp.data || [];
-          matchedProgram = allProgs.find((p: any) =>
-            p.brand === sub.vehicle_brand && p.model === sub.vehicle_model && p.year === sub.vehicle_year
-          );
+          const progResp = await axios.get(`${API_URL}/api/programs`, { headers: await getAuthHeaders() });
+          programs = progResp.data || [];
         } catch (e) {
           console.log('Could not fetch programs for restore:', e);
         }
-        
-        const partialState: any = {
-          vehiclePrice: String(sub.vehicle_price || ''),
-          selectedTerm: sub.term || 72,
-          selectedOption: sub.selected_option || '1',
-          paymentFrequency: 'monthly',
-          selectedBrand: sub.vehicle_brand || '',
-          selectedModel: sub.vehicle_model || '',
-          selectedYear: sub.vehicle_year || 2025,
-        };
-        
-        if (matchedProgram) {
-          partialState.selectedProgram = matchedProgram;
-        } else {
-          // Construct a minimal program-like object 
-          partialState.selectedProgram = {
-            brand: sub.vehicle_brand,
-            model: sub.vehicle_model,
-            year: sub.vehicle_year,
-            consumer_cash: 0,
-            bonus_cash: 0,
-            option1_rates: { rate_36: sub.rate || 0, rate_48: sub.rate || 0, rate_60: sub.rate || 0, rate_72: sub.rate || 0, rate_84: sub.rate || 0, rate_96: sub.rate || 0 },
-          };
-        }
-        
-        await AsyncStorage.setItem('calcauto_restore_state', JSON.stringify({ ...partialState, ...clientOf(sub) }));
-        router.push('/(tabs)');
-      } catch (e) {
-        console.error('Error restoring old submission:', e);
-        if (Platform.OS === 'web') {
-          alert(lang === 'fr' ? 'Erreur lors de la restauration.' : 'Error restoring submission.');
-        } else {
-          Alert.alert(lang === 'fr' ? 'Erreur' : 'Error', lang === 'fr' ? 'Erreur lors de la restauration.' : 'Error restoring submission.');
-        }
+      }
+      await AsyncStorage.setItem(RESTORE_KEY, JSON.stringify(restoreStateFor(sub, programs)));
+      router.push('/(tabs)');
+    } catch (e) {
+      console.error('Error restoring old submission:', e);
+      if (Platform.OS === 'web') {
+        alert(lang === 'fr' ? 'Erreur lors de la restauration.' : 'Error restoring submission.');
+      } else {
+        Alert.alert(lang === 'fr' ? 'Erreur' : 'Error', lang === 'fr' ? 'Erreur lors de la restauration.' : 'Error restoring submission.');
       }
     }
   };

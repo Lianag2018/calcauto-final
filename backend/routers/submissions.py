@@ -10,6 +10,7 @@ router = APIRouter()
 from services.email_service import send_email
 from services.followup import first_reminder, is_repeat_done, next_reminder
 from services.team_report import can_see_team, team_report
+from services.open_submission import find_openable
 
 # ============ CRM Endpoints ============
 
@@ -133,6 +134,16 @@ async def get_team_report(days: int = 30, authorization: Optional[str] = Header(
         "submission_date": {"$gte": since},
     }).sort("submission_date", -1).to_list(2000)
     return {"days": max(1, min(int(days), 365)), **team_report(submissions, advisors, now)}
+
+
+@router.get("/submissions/{submission_id}/open")
+async def open_submission(submission_id: str, authorization: Optional[str] = Header(None)):
+    """Un calcul sauvegardé, pour le rouvrir dans le calculateur depuis un lien (Relances eTradeValue)."""
+    user = await get_current_user(authorization)
+    sub = await find_openable(db, user, submission_id)
+    if not sub:
+        raise HTTPException(status_code=404, detail="Calcul introuvable")
+    return sub
 
 
 @router.put("/submissions/{submission_id}/reminder")
