@@ -929,3 +929,10 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Serveur (`routers/etv.py` `pair_desired_vehicle`) : garde le choix ici (`desired_local`) puis l'envoie à eTradeValue (`_push_desired`, au mieux : si eTradeValue ne répond pas, rien ne bloque). Un retrait (choix vide) reste local : CalcAuto n'efface jamais ce qui a été noté dans eTradeValue.
 - Appel signé `desired_request` (`services/etv_link.py`) : la signature couvre concession, conseiller, rôle, fiche, véhicule, prix (`price_text`, dollars entiers) et description. eTradeValue : `PUT /api/calcauto/dossiers/{id}/desired`, mêmes droits que la liste des dossiers.
 - Tests : `backend/tests/test_etv_desired_push.py`.
+
+## Châssis-cabines Ram dans la ligne « Chassis Cab » — 7 décembre 2026
+
+- `services/program_matching._is_chassis_cab` : un Ram 4500 ou 5500, un code de modèle DealerConnect DP… (4500/5500) ou DD… (3500 châssis), ou le mot « châssis » dans la description est rattaché à la ligne de programme « Chassis Cab ». Avant, le site disait « Ram 5500 Tradesman » et le modèle « 5500 » ne correspondait à aucune ligne : 0 en stock affiché.
+- Un 3500 pickup (codes D2…, DJ…) reste dans la ligne « 2500/3500 ».
+- Configurations 2026 vues dans EZ Order : 3500 Chassis Cab, 4500 et 5500 en cabine simple et cabine d'équipe.
+- Tests : `backend/tests/test_chassis_cab_matching.py`.
