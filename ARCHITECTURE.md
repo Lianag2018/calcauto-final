@@ -959,3 +959,19 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Corrections 2026 : WDEM75 = Durango SRT Hellcat (pas R/T), WDES75 = GT HEMI V8, LBEL29 = Charger R/T 2 portes, LBEL49 = Charger GT 4 portes, RUES53 = Pacifica Pinnacle hybride rechargeable (PHEV). RUCL53 reste Grand Caravan (marque Chrysler au Canada).
 - Doute à valider : la fiche 2027 de LBEL49 dit R/T 4 portes alors qu'EZ Order 2026 le nomme GT 4 portes.
 - Test : `test_ez_order_2026_all_brands`.
+
+## Inventaire de la concession du compte — 7 décembre 2026
+
+Règle de Daniel : jamais l'inventaire de Kennebec dans une autre concession, mais le sien à elle ;
+marque hors Stellantis (Kia…) : usagés seulement, puisque les programmes neufs de CalcAuto sont ceux de Stellantis.
+
+- Kennebec (et un compte sans concession) : inventaire partagé `SHARED_KENNEBEC`, inchangé.
+- Autre concession reliée à eTradeValue : `services/etv_inventory.py` lit `GET /api/calcauto/inventaire`
+  d'eTradeValue (même signature que les dossiers), gardé 10 minutes par concession. Une réponse d'une autre
+  concession est refusée ; si eTradeValue ne répond pas, la dernière réponse connue sert, sinon rien.
+- Ces fiches ne sont pas copiées dans Mongo : `owner_id` = `ETV:<concession>`, `read_only` (pas de statut, de
+  modification ni de suppression ; ça se change sur le site). Une fiche entrée à la main ou par facture
+  garde la priorité sur le même numéro de stock.
+- `GET /api/inventory/source` : d'où vient la liste, date de la dernière lecture du site, `stale` après 36 h.
+  L'écran Inventaire (`utils/inventorySource.ts`) garde la liste affichée et avertit « pas à jour ».
+- Les statistiques du haut (`/inventory/stats/summary`) ne comptent encore que les fiches de Mongo.

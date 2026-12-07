@@ -20,6 +20,7 @@ import httpx
 from services import invoice_costs
 from services.shared_inventory import SHARED_OWNER, calc_price, drop_stale_shared
 from services.etv_link import can_edit_vehicle_identity, inventory_owners, sees_shared_inventory
+from services import etv_inventory
 
 router = APIRouter()
 
@@ -103,6 +104,27 @@ async def _add_dealerconnect(vehicles: List[Dict[str, Any]], user: Dict[str, Any
     if brand:
         new_cards = [c for c in new_cards if brand.lower() in str(c.get("brand") or "").lower()]
     vehicles.extend(new_cards)
+
+
+async def _site_payload(user: Dict[str, Any]) -> Dict[str, Any]:
+    from routers.etv import _etv_api_url
+    async with httpx.AsyncClient(timeout=20) as client:
+        return await etv_inventory.fetch(user, client.get, _etv_api_url())
+
+
+async def _add_site_inventory(vehicles: List[Dict[str, Any]], user: Dict[str, Any], type: Optional[str],
+                              status: Optional[str], year: Optional[int], brand: Optional[str]) -> None:
+    """Autre concession que Kennebec : son inventaire du site, lu dans eTradeValue (7 déc.).
+    Une fiche entrée ici à la main ou par facture garde la priorité sur le même numéro de stock."""
+    if not etv_inventory.reads_site_inventory(user) or (status and status != "disponible"):
+        return
+    known = {v.get("stock_no") for v in vehicles}
+    for vehicle in etv_inventory.to_vehicles(await _site_payload(user), str(user.get("dealer_slug")).lower()):
+        if vehicle["stock_no"] in known or (type and vehicle["type"] != type) or (year and vehicle["year"] != year):
+            continue
+        if brand and brand.lower() not in vehicle["brand"].lower():
+            continue
+        vehicles.append(vehicle)
 
 
 # ============ Association véhicule -> ligne de programme ============
@@ -289,9 +311,15 @@ async def get_inventory(
         await _add_dealerconnect(vehicles, user, type, status, year, brand)
     except Exception as e:
         logger.warning(f"Liste DealerConnect indisponible: {e}")
+    try:
+        await _add_site_inventory(vehicles, user, type, status, year, brand)
+    except Exception as e:
+        logger.warning(f"Inventaire du site de la concession indisponible: {e}")
     await invoice_costs.attach(vehicles, user)
     for vehicle in vehicles:
         vehicle["shared"] = vehicle.get("owner_id") == SHARED_OWNER
+        if vehicle["shared"]:
+            vehicle["source_label"] = "Inventaire Kennebec"
         if not vehicle.get("trim"):
             vehicle["trim"] = _title_trim(vehicle)
         vehicle.update(calc_price(vehicle))
@@ -302,6 +330,20 @@ async def get_inventory(
         logger.warning(f"Association inventaire -> programme impossible: {e}")
 
     return vehicles
+
+@router.get("/inventory/source")
+async def get_inventory_source(authorization: Optional[str] = Header(None)):
+    """D'où vient l'inventaire affiché : la copie de Kennebec, ou le site de la concession du compte
+    (avec la date de la dernière lecture, pour avertir quand il n'est pas à jour)."""
+    user = await get_current_user(authorization)
+    if not etv_inventory.reads_site_inventory(user):
+        return {"source": "calcauto", "available": True}
+    payload = await _site_payload(user)
+    if payload.get("unavailable"):
+        return {"source": etv_inventory.SOURCE, "available": False, "dealer": payload.get("dealer") or ""}
+    dealer = str(user.get("dealer_slug")).lower()
+    return etv_inventory.summary(payload, len(etv_inventory.to_vehicles(payload, dealer)))
+
 
 @router.get("/inventory/{stock_no}")
 async def get_inventory_vehicle(stock_no: str, authorization: Optional[str] = Header(None)):
@@ -316,6 +358,12 @@ async def get_inventory_vehicle(stock_no: str, authorization: Optional[str] = He
     await _apply_overrides(found)
     vehicle = found[0] if found else None
     
+    if not vehicle and etv_inventory.reads_site_inventory(user):
+        site = etv_inventory.to_vehicles(await _site_payload(user), str(user.get("dealer_slug")).lower())
+        vehicle = next((v for v in site if v["stock_no"] == stock_no), None)
+        if vehicle:
+            vehicle.update(calc_price(vehicle))
+            return {**vehicle, "options": []}
     if not vehicle:
         raise HTTPException(status_code=404, detail="Véhicule non trouvé")
     vehicle["shared"] = vehicle.get("owner_id") == SHARED_OWNER
