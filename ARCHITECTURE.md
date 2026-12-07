@@ -944,3 +944,10 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Ajout dans `data/model_codes_by_year.json` (2027) des 16 codes ProMaster : cargo VF1L11-13, VF2L12/13/16, VF3L12/13/16/17/19 (repris de 2026), et nouveaux Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (inconnus de toutes les bases avant).
 - Mega Cab 2026 (DJ7P81, DJ7M81, D28P81, D28M81) : identiques à EZ Order, rien à changer.
 - Test : `test_ez_order_2027_ram_codes_dated` dans `backend/tests/test_chassis_cab_matching.py`.
+
+### Autres marques 2027 dans EZ Order (même jour)
+
+- Chrysler : Grand Caravan / Pacifica (RUCL53, RUCH53, RUFH53, RUFT53, RUFS53). Dodge : Charger Scat Pack (LBEP29, LBEP49), Durango (WDEH75, WDES75, WDEX75, WDEM75). Fiat : 500e (FGEP24). Jeep : Cherokee, Compass, Gladiator, Grand Cherokee (2 et 3 rangées), Grand Wagoneer, Grand Wagoneer L, Wrangler.
+- Seul manque : les 6 codes Wrangler 2027 (JLJL72, JLJL74, JLJP74, JLJS72, JLJS74, JLJX74), repris de leur fiche 2026.
+- LBEL29 / LBEL49 (Charger R/T) restent dans 2027 même si EZ Order ne les offre plus en commande : un véhicule déjà construit doit encore se décrire.
+- Test : `test_ez_order_2027_other_brands_dated`.

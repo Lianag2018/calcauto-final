@@ -72,3 +72,27 @@ def test_ez_order_2027_ram_codes_dated():
         v = describe_vehicle(brand='Ram', model=info['model'], trim=info['trim'], year=2027, code=code)
         assert _matches(v, promaster), code
         assert not _matches(v, CHASSIS), code
+
+
+def test_ez_order_2027_other_brands_dated():
+    """Chrysler, Dodge, Fiat et Jeep 2027 vus dans EZ Order le 7 déc. 2026 : chaque code a sa fiche 2027,
+    à la bonne marque et au bon modèle (le Wrangler 2027 manquait)."""
+    import json
+    path = os.path.join(os.path.dirname(__file__), '..', 'data', 'model_codes_by_year.json')
+    codes = json.load(open(path, encoding='utf-8'))['2027']
+    ez_order = {
+        ('Jeep', 'Cherokee'): ['KMJM74', 'KMJP74', 'KMJS74'],
+        ('Jeep', 'Compass'): ['MPJL74', 'MPJM74', 'MPJH74', 'MPJP74'],
+        ('Jeep', 'Gladiator'): ['JTJL98', 'JTJP98', 'JTJH98', 'JTJS98'],
+        ('Jeep', 'Wrangler'): ['JLJL72', 'JLJL74', 'JLJP74', 'JLJS72', 'JLJS74', 'JLJX74'],
+        ('Dodge', 'Charger'): ['LBEP29', 'LBEP49'],
+        ('Dodge', 'Durango'): ['WDEH75', 'WDES75', 'WDEX75', 'WDEM75'],
+        ('Fiat', '500e'): ['FGEP24'],
+    }
+    for (brand, model), wanted in ez_order.items():
+        for code in wanted:
+            assert code in codes, code
+            assert (codes[code]['brand'], codes[code]['model']) == (brand, model), code
+    others = ['WLJH74', 'WLJH75', 'WSJM75', 'WSJH75', 'WSJP75', 'WSJR75', 'WSJM76', 'WSJH76', 'WSJP76',
+              'WSJR76', 'RUCL53', 'RUCH53', 'RUFH53', 'RUFT53', 'RUFS53']
+    assert not [c for c in others if c not in codes]
