@@ -933,6 +933,7 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 ## Châssis-cabines Ram dans la ligne « Chassis Cab » — 7 décembre 2026
 
 - `services/program_matching._is_chassis_cab` : un Ram 4500 ou 5500, un code de modèle DealerConnect DP… (4500/5500) ou DD… (3500 châssis), ou le mot « châssis » dans la description est rattaché à la ligne de programme « Chassis Cab ». Avant, le site disait « Ram 5500 Tradesman » et le modèle « 5500 » ne correspondait à aucune ligne : 0 en stock affiché.
-- Un 3500 pickup (codes D2…, DJ…) reste dans la ligne « 2500/3500 ».
+- Un 3500 pickup (codes D2…, DJ…) reste dans la ligne « 2500/3500 ». Un châssis-cabine sort de toute ligne qui dit « excl Chassis Cab » (`evaluate_line`), sinon le 3500 châssis restait partagé entre « 2500/3500 » et « Chassis Cab ».
+- Les 30 codes 2026 de `data/model_codes_by_year.json` (DD3L/DD8L 63-64-93, DP4L/DP9L/DP5L/DP0L 63-64-65-66-93-94) sont identiques à EZ Order le 7 déc. 2026.
 - Configurations 2026 vues dans EZ Order : 3500 Chassis Cab, 4500 et 5500 en cabine simple et cabine d'équipe.
 - Tests : `backend/tests/test_chassis_cab_matching.py`.

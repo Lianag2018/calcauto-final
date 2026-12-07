@@ -349,6 +349,10 @@ def evaluate_line(program: Dict[str, Any], vehicle: Dict[str, Any]) -> Optional[
     unknown: Set[str] = set()
 
     for item in conditions['exclusions']:
+        # « excl Chassis Cab Models » : un châssis-cabine reconnu en sort sûrement,
+        # même sans version sur sa fiche.
+        if _is_chassis_cab(vehicle) and any('chassis' in words for words in item['names']):
+            return None
         result, why = _eval_item(item, vehicle)
         if result:
             return None
