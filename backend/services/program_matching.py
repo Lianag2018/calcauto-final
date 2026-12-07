@@ -228,9 +228,25 @@ def _line_models(program: Dict[str, Any]) -> Tuple[Set[str], str]:
     return models, trim
 
 
+def _is_chassis_cab(vehicle: Dict[str, Any]) -> bool:
+    """Ram 4500/5500 (codes DP), 3500 châssis (codes DD) ou texte « chassis »."""
+    if vehicle.get('brand') and vehicle['brand'] != 'ram':
+        return False
+    code = (vehicle.get('code') or '').upper()
+    if code.startswith(('DP', 'DD')):
+        return True
+    if vehicle.get('model') in ('4500', '5500'):
+        return True
+    return bool(re.search(r'ch[aâ]ssis', vehicle.get('text') or ''))
+
+
 def _model_matches(vehicle: Dict[str, Any], models: Set[str]) -> bool:
     model = vehicle['model']
     if model in models:
+        return True
+    # « Chassis Cab » : le site et DealerConnect disent « 5500 », « 4500 » ou
+    # « 3500 » avec un code DD/DP ; ce sont toujours des châssis-cabines.
+    if 'chassis cab' in models and _is_chassis_cab(vehicle):
         return True
     # « ProMaster Cargo Van » appartient à la ligne « ProMaster »
     return any(model.startswith(m + ' ') and not model.startswith(m + ' l') and
@@ -333,6 +349,10 @@ def evaluate_line(program: Dict[str, Any], vehicle: Dict[str, Any]) -> Optional[
     unknown: Set[str] = set()
 
     for item in conditions['exclusions']:
+        # « excl Chassis Cab Models » : un châssis-cabine reconnu en sort sûrement,
+        # même sans version sur sa fiche.
+        if _is_chassis_cab(vehicle) and any('chassis' in words for words in item['names']):
+            return None
         result, why = _eval_item(item, vehicle)
         if result:
             return None

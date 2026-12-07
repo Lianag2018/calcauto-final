@@ -929,3 +929,33 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Serveur (`routers/etv.py` `pair_desired_vehicle`) : garde le choix ici (`desired_local`) puis l'envoie à eTradeValue (`_push_desired`, au mieux : si eTradeValue ne répond pas, rien ne bloque). Un retrait (choix vide) reste local : CalcAuto n'efface jamais ce qui a été noté dans eTradeValue.
 - Appel signé `desired_request` (`services/etv_link.py`) : la signature couvre concession, conseiller, rôle, fiche, véhicule, prix (`price_text`, dollars entiers) et description. eTradeValue : `PUT /api/calcauto/dossiers/{id}/desired`, mêmes droits que la liste des dossiers.
 - Tests : `backend/tests/test_etv_desired_push.py`.
+
+## Châssis-cabines Ram dans la ligne « Chassis Cab » — 7 décembre 2026
+
+- `services/program_matching._is_chassis_cab` : un Ram 4500 ou 5500, un code de modèle DealerConnect DP… (4500/5500) ou DD… (3500 châssis), ou le mot « châssis » dans la description est rattaché à la ligne de programme « Chassis Cab ». Avant, le site disait « Ram 5500 Tradesman » et le modèle « 5500 » ne correspondait à aucune ligne : 0 en stock affiché.
+- Un 3500 pickup (codes D2…, DJ…) reste dans la ligne « 2500/3500 ». Un châssis-cabine sort de toute ligne qui dit « excl Chassis Cab » (`evaluate_line`), sinon le 3500 châssis restait partagé entre « 2500/3500 » et « Chassis Cab ».
+- Les 30 codes 2026 de `data/model_codes_by_year.json` (DD3L/DD8L 63-64-93, DP4L/DP9L/DP5L/DP0L 63-64-65-66-93-94) sont identiques à EZ Order le 7 déc. 2026.
+- Configurations 2026 vues dans EZ Order : 3500 Chassis Cab, 4500 et 5500 en cabine simple et cabine d'équipe.
+- Tests : `backend/tests/test_chassis_cab_matching.py`.
+
+## Codes Ram 2027 vérifiés dans EZ Order — 7 décembre 2026
+
+- EZ Order 2027 offre pour Ram : ProMaster Cargo Van, Cutaway, Window Van et les 1500 (Quad Cab, Sport Truck, RHO, Tungsten, 1500 Crew/Cab). Les 15 codes 1500 avaient déjà leur fiche 2027.
+- Ajout dans `data/model_codes_by_year.json` (2027) des 16 codes ProMaster : cargo VF1L11-13, VF2L12/13/16, VF3L12/13/16/17/19 (repris de 2026), et nouveaux Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (inconnus de toutes les bases avant).
+- Mega Cab 2026 (DJ7P81, DJ7M81, D28P81, D28M81) : identiques à EZ Order, rien à changer.
+- Test : `test_ez_order_2027_ram_codes_dated` dans `backend/tests/test_chassis_cab_matching.py`.
+
+### Autres marques 2027 dans EZ Order (même jour)
+
+- Chrysler : Grand Caravan / Pacifica (RUCL53, RUCH53, RUFH53, RUFT53, RUFS53). Dodge : Charger Scat Pack (LBEP29, LBEP49), Durango (WDEH75, WDES75, WDEX75, WDEM75). Fiat : 500e (FGEP24). Jeep : Cherokee, Compass, Gladiator, Grand Cherokee (2 et 3 rangées), Grand Wagoneer, Grand Wagoneer L, Wrangler.
+- Seul manque : les 6 codes Wrangler 2027 (JLJL72, JLJL74, JLJP74, JLJS72, JLJS74, JLJX74), repris de leur fiche 2026.
+- LBEL29 / LBEL49 (Charger R/T) restent dans 2027 même si EZ Order ne les offre plus en commande : un véhicule déjà construit doit encore se décrire.
+- Test : `test_ez_order_2027_other_brands_dated`.
+
+### Toutes les marques 2026 dans EZ Order (même jour)
+
+- Ram : les 88 codes 2026 (2500, 3500, Mega Cab, châssis-cabines 3500/4500/5500, ProMaster, 1500) ont été comparés. Les 30 châssis-cabines DD3/DD8, DP4/DP9, DP5/DP0 étaient déjà justes.
+- Ajouts dans `data/model_codes_by_year.json` (2026) : Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (absents) ; VFLL16/17 décrits « EV Cargo Van » (ProMaster électrique).
+- Corrections 2026 : WDEM75 = Durango SRT Hellcat (pas R/T), WDES75 = GT HEMI V8, LBEL29 = Charger R/T 2 portes, LBEL49 = Charger GT 4 portes, RUES53 = Pacifica Pinnacle hybride rechargeable (PHEV). RUCL53 reste Grand Caravan (marque Chrysler au Canada).
+- Doute à valider : la fiche 2027 de LBEL49 dit R/T 4 portes alors qu'EZ Order 2026 le nomme GT 4 portes.
+- Test : `test_ez_order_2026_all_brands`.
