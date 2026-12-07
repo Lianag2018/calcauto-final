@@ -53,3 +53,22 @@ def test_reference_codes_2026_all_chassis_cab():
         chosen = result['program'] or {}
         candidates = [c.get('id') for c in result['candidates']]
         assert chosen.get('id') == 'cc' or candidates == ['cc'], (code, chosen.get('id'), candidates)
+
+
+def test_ez_order_2027_ram_codes_dated():
+    """Les 31 codes Ram 2027 vus dans EZ Order le 7 déc. 2026 ont une fiche 2027."""
+    import json
+    path = os.path.join(os.path.dirname(__file__), '..', 'data', 'model_codes_by_year.json')
+    codes = json.load(open(path, encoding='utf-8'))['2027']
+    ez_order = ['VF1L11', 'VF1L12', 'VF1L13', 'VF2L12', 'VF2L13', 'VF2L16', 'VF3L12', 'VF3L13',
+                'VF3L16', 'VF3L17', 'VF3L19', 'VF3L32', 'VF3L34', 'VF3L35', 'VF2L26', 'VF3L27',
+                'DT6L41', 'DT6S48', 'DT6S98', 'DT6R98', 'DT6L98', 'DT6L91', 'DT6H98', 'DT6H91',
+                'DT6T98', 'DT6T91', 'DT6X98', 'DT6P98', 'DT6P91', 'DT6M98', 'DT6M91']
+    missing = [c for c in ez_order if c not in codes]
+    assert not missing, missing
+    promaster = {'brand': 'Ram', 'model': 'ProMaster', 'trim': None, 'year': 2027}
+    for code in ez_order[:16]:
+        info = codes[code]
+        v = describe_vehicle(brand='Ram', model=info['model'], trim=info['trim'], year=2027, code=code)
+        assert _matches(v, promaster), code
+        assert not _matches(v, CHASSIS), code

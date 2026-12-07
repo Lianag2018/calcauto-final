@@ -937,3 +937,10 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Les 30 codes 2026 de `data/model_codes_by_year.json` (DD3L/DD8L 63-64-93, DP4L/DP9L/DP5L/DP0L 63-64-65-66-93-94) sont identiques à EZ Order le 7 déc. 2026.
 - Configurations 2026 vues dans EZ Order : 3500 Chassis Cab, 4500 et 5500 en cabine simple et cabine d'équipe.
 - Tests : `backend/tests/test_chassis_cab_matching.py`.
+
+## Codes Ram 2027 vérifiés dans EZ Order — 7 décembre 2026
+
+- EZ Order 2027 offre pour Ram : ProMaster Cargo Van, Cutaway, Window Van et les 1500 (Quad Cab, Sport Truck, RHO, Tungsten, 1500 Crew/Cab). Les 15 codes 1500 avaient déjà leur fiche 2027.
+- Ajout dans `data/model_codes_by_year.json` (2027) des 16 codes ProMaster : cargo VF1L11-13, VF2L12/13/16, VF3L12/13/16/17/19 (repris de 2026), et nouveaux Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (inconnus de toutes les bases avant).
+- Mega Cab 2026 (DJ7P81, DJ7M81, D28P81, D28M81) : identiques à EZ Order, rien à changer.
+- Test : `test_ez_order_2027_ram_codes_dated` dans `backend/tests/test_chassis_cab_matching.py`.
