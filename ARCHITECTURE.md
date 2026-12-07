@@ -951,3 +951,11 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Seul manque : les 6 codes Wrangler 2027 (JLJL72, JLJL74, JLJP74, JLJS72, JLJS74, JLJX74), repris de leur fiche 2026.
 - LBEL29 / LBEL49 (Charger R/T) restent dans 2027 même si EZ Order ne les offre plus en commande : un véhicule déjà construit doit encore se décrire.
 - Test : `test_ez_order_2027_other_brands_dated`.
+
+### Toutes les marques 2026 dans EZ Order (même jour)
+
+- Ram : les 88 codes 2026 (2500, 3500, Mega Cab, châssis-cabines 3500/4500/5500, ProMaster, 1500) ont été comparés. Les 30 châssis-cabines DD3/DD8, DP4/DP9, DP5/DP0 étaient déjà justes.
+- Ajouts dans `data/model_codes_by_year.json` (2026) : Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (absents) ; VFLL16/17 décrits « EV Cargo Van » (ProMaster électrique).
+- Corrections 2026 : WDEM75 = Durango SRT Hellcat (pas R/T), WDES75 = GT HEMI V8, LBEL29 = Charger R/T 2 portes, LBEL49 = Charger GT 4 portes, RUES53 = Pacifica Pinnacle hybride rechargeable (PHEV). RUCL53 reste Grand Caravan (marque Chrysler au Canada).
+- Doute à valider : la fiche 2027 de LBEL49 dit R/T 4 portes alors qu'EZ Order 2026 le nomme GT 4 portes.
+- Test : `test_ez_order_2026_all_brands`.

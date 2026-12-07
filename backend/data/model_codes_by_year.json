@@ -1,5 +1,17 @@
 {
   "2026": {
+    "VF3L32": {"brand": "Ram", "model": "ProMaster 3500", "trim": "Cutaway", "drive": "FWD", "body_style": "136 WB"},
+    "VF3L34": {"brand": "Ram", "model": "ProMaster 3500", "trim": "Cutaway", "drive": "FWD", "body_style": "159 WB"},
+    "VF3L35": {"brand": "Ram", "model": "ProMaster 3500", "trim": "Cutaway", "drive": "FWD", "body_style": "159 WB EXT"},
+    "VF2L26": {"brand": "Ram", "model": "ProMaster 2500", "trim": "Window Van High Roof", "drive": "FWD", "body_style": "159 WB"},
+    "VF3L27": {"brand": "Ram", "model": "ProMaster 3500", "trim": "Window Van High Roof", "drive": "FWD", "body_style": "159 WB EXT"},
+    "VFLL16": {"brand": "Ram", "model": "ProMaster 3500", "trim": "EV Cargo Van High Roof", "drive": "FWD", "body_style": "159 WB"},
+    "VFLL17": {"brand": "Ram", "model": "ProMaster 3500", "trim": "EV Cargo Van High Roof", "drive": "FWD", "body_style": "159 WB EXT"},
+    "WDEM75": {"brand": "Dodge", "model": "Durango", "trim": "SRT Hellcat", "drive": "AWD"},
+    "WDES75": {"brand": "Dodge", "model": "Durango", "trim": "GT HEMI V8", "drive": "AWD"},
+    "LBEL29": {"brand": "Dodge", "model": "Charger", "trim": "R/T", "body_style": "2-Door", "drive": "AWD"},
+    "LBEL49": {"brand": "Dodge", "model": "Charger", "trim": "GT", "body_style": "4-Door", "drive": "AWD"},
+    "RUES53": {"brand": "Chrysler", "model": "Pacifica", "trim": "Pinnacle PHEV", "drive": "FWD"},
     "KMJM74": {"brand": "Jeep", "model": "Cherokee", "trim": "", "drive": "4x4", "packages": {"23F": "Laredo", "23G": "Limited", "23X": "Limited Altitude", "23J": "85th Anniversary"}},
     "KMJP74": {"brand": "Jeep", "model": "Cherokee", "trim": "Overland", "drive": "4x4", "packages": {"23Q": "Overland"}},
     "JTJL98": {"brand": "Jeep", "model": "Gladiator", "trim": "Sport", "drive": "4x4", "packages": {"24S": "Sport S", "24W": "Willys", "24X": "Nighthawk", "24H": "Sahara", "24F": "85th Anniversary", "24T": "Willys '41"}},
