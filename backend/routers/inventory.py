@@ -788,10 +788,19 @@ async def add_vehicle_option(stock_no: str, option: VehicleOption, authorization
 @router.get("/inventory/stats/summary")
 async def get_inventory_stats(authorization: Optional[str] = Header(None)):
     """Statistiques d'inventaire"""
-    user = await get_current_user(authorization)
-    
+    return await _inventory_stats(await get_current_user(authorization))
+
+
+async def _inventory_stats(user: Dict[str, Any]) -> Dict[str, Any]:
+    """Compteurs de l'onglet Inventaire, sur les mêmes véhicules que la liste. Une autre
+    concession que Kennebec lit son inventaire dans eTradeValue : sans lui, les compteurs
+    restaient à zéro au-dessus d'une liste pleine (8 déc. 2026)."""
     vehicles = _dedupe_by_stock(await _on_site_only(
         await db.inventory.find({"owner_id": _owners(user)}, {"_id": 0}).to_list(10000), user), user["id"])
+    try:
+        await _add_site_inventory(vehicles, user, None, None, None, None)
+    except Exception as e:
+        logger.warning(f"Inventaire du site de la concession indisponible: {e}")
     count = lambda key, value: sum(1 for v in vehicles if v.get(key) == value)
     total = len(vehicles)
     disponible = count("status", "disponible")

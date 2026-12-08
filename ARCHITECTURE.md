@@ -646,6 +646,18 @@ en route ; `D` a `I` = en construction ; `B`, `C` = commande ; tout autre code =
 couleur sur la fiche, et « Stock a venir » a la place du repere `DC-…`, qui n'est jamais
 imprime sur une soumission.
 
+**Logo de la concession sur la feuille imprimee (8 dec. 2026).** `frontend/utils/printBranding.ts`
+demande la fiche publique a eTradeValue par `/api/public/dealers/resolve?slug=<concession du compte>`.
+Le parametre s'appelait `dealer` : eTradeValue l'ignorait et rendait sa concession d'origine, donc
+aucun logo hors de celle-ci. Les logos sont heberges par eTradeValue (`/dealers/<slug>.png`), plus
+sur le site de chaque concession.
+
+**Compteurs de l'onglet Inventaire (8 dec. 2026).** `GET /api/inventory/stats/summary`
+(`_inventory_stats` dans `backend/routers/inventory.py`) compte les memes vehicules que la liste :
+pour une autre concession que Kennebec, il ajoute son inventaire lu dans eTradeValue
+(`_add_site_inventory`). Avant, les compteurs ne lisaient que la base de CalcAuto et restaient a
+zero au-dessus d'une liste pleine. Test : `tests/test_lot3_inventaire_source_unique.py`.
+
 Regle « le site donne le numero de stock » : chaque nuit (3 h 30 UTC), la tache
 `kenbot-inventory-sync-daily` de Kenbot relit le site de la concession et recopie chaque
 vehicule (NIV + numero de stock) dans `inventory`. Des qu'un NIV de la liste DealerConnect
