@@ -646,6 +646,12 @@ en route ; `D` a `I` = en construction ; `B`, `C` = commande ; tout autre code =
 couleur sur la fiche, et « Stock a venir » a la place du repere `DC-…`, qui n'est jamais
 imprime sur une soumission.
 
+**Logo de la concession sur la feuille imprimee (8 dec. 2026).** `frontend/utils/printBranding.ts`
+demande la fiche publique a eTradeValue par `/api/public/dealers/resolve?slug=<concession du compte>`.
+Le parametre s'appelait `dealer` : eTradeValue l'ignorait et rendait sa concession d'origine, donc
+aucun logo hors de celle-ci. Les logos sont heberges par eTradeValue (`/dealers/<slug>.png`), plus
+sur le site de chaque concession.
+
 Regle « le site donne le numero de stock » : chaque nuit (3 h 30 UTC), la tache
 `kenbot-inventory-sync-daily` de Kenbot relit le site de la concession et recopie chaque
 vehicule (NIV + numero de stock) dans `inventory`. Des qu'un NIV de la liste DealerConnect
