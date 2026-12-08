@@ -13,12 +13,12 @@ from pydantic import BaseModel
 
 from database import db, ADMIN_EMAIL
 from dependencies import generate_token, get_current_user, hash_password
-from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, account_email, etv_profile_fields, browser_key_hash, calendar_feed, contact_from_dossier,
-                               dossiers_request, effective_desired, followup_plan, is_calcauto_admin,
-                               is_etv_only_account, is_import_owner, link_refusal, listing_request, owns_followups, pairing,
+from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, account_email, etv_profile_fields, browser_key_hash, calendar_feed,
+                               dossiers_request, effective_desired, is_calcauto_admin,
+                               is_etv_only_account, is_import_owner, link_refusal, listing_request, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
-from services import etv_crm, etv_team, etv_transfer
+from services import etv_crm, etv_sync, etv_team, etv_transfer
 
 router = APIRouter()
 
@@ -132,26 +132,42 @@ async def _fetch_dossiers(user: dict) -> list:
 async def sync_dossiers(authorization: Optional[str] = Header(None)):
     """Recopie dans les contacts du conseiller les évaluations qu'il a le droit de voir."""
     user = await get_current_user(authorization)
-    dossiers = await _fetch_dossiers(user)
-    created = updated = 0
-    for dossier in dossiers:
-        fields = contact_from_dossier(dossier)
-        if not fields:
-            continue
-        key = {"owner_id": user["id"], "etv_eval_id": fields["etv_eval_id"]}
-        fields["dealer_slug"] = user.get("dealer_slug") or ""
-        existing = await db.contacts.find_one(key)
-        # Relances à 2, 7 et 15 jours, posées une seule fois, pour le conseiller du dossier.
-        if (not existing or "followups" not in existing) and owns_followups(user, fields.get("etv_advisor")):
-            fields["followups"] = followup_plan(fields.get("etv_created_at"), datetime.utcnow())
-        if existing:
-            await db.contacts.update_one(key, {"$set": fields})
-            updated += 1
-        else:
-            await db.contacts.insert_one({"id": str(uuid.uuid4()), "owner_id": user["id"],
-                                          "created_at": datetime.utcnow(), **fields})
-            created += 1
-    return {"success": True, "created": created, "updated": updated, "total": created + updated}
+    result = await etv_sync.apply_dossiers(db, user, await _fetch_dossiers(user))
+    return {"success": True, **result}
+
+
+# Recopie demandée par eTradeValue (reprise créée, puis à intervalle régulier) : une seule à la fois.
+_sync_pending = etv_sync.Pending()
+_sync_tasks = set()
+
+
+async def _run_dealer_sync(dealer):
+    while dealer is not None:
+        try:
+            await etv_sync.sync_all(db, dealer, _fetch_dossiers)
+        except Exception:
+            pass
+        dealer = _sync_pending.finish()
+
+
+@router.post("/etv/sync-dealer")
+async def sync_dealer(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                      x_calcauto_signature: str = Header(default="")):
+    """eTradeValue vient de créer une reprise : la fiche CRM et ses relances sont posées tout de suite,
+    sans attendre que le conseiller ouvre CalcAuto. Rien n'est envoyé au client."""
+    raw = await request.body()
+    if len(raw) > 1024:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        dealer = etv_sync.verify_sync(raw, x_calcauto_timestamp, x_calcauto_signature)
+    except LinkError as err:
+        raise _http_error(err) from None
+    if not _sync_pending.ask(dealer):
+        return {"success": True, "queued": True}
+    task = asyncio.create_task(_run_dealer_sync(dealer))
+    _sync_tasks.add(task)
+    task.add_done_callback(_sync_tasks.discard)
+    return {"success": True, "queued": False}
 
 
 @router.post("/etv/link-account")

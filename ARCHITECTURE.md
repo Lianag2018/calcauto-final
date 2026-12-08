@@ -1066,3 +1066,23 @@ donc d'un conseiller, d'un directeur ou d'un admin créé par sa concession.
 - Les comptes déjà créés par inscription libre (`self_registered`) ne sont ni effacés ni
   bloqués : ils se connectent encore par courriel, sans inventaire partagé ni concession.
 - Tests : `backend/tests/test_portes_fermees.py` (410, et plus aucun écran n'appelle l'inscription).
+
+## Fiche CRM créée dès la reprise, sans ouvrir CalcAuto (8 déc. 2026)
+
+Signalé par Daniel : la reprise de William, faite dans eTradeValue, n'avait pas de fiche CRM ici.
+**Cause** : la recopie des dossiers (`POST /api/etv/sync`) n'était lancée que par l'écran, donc seulement
+quand le conseiller ouvrait lui-même CalcAuto ; avant cela, ni fiche ni relances (2, 7, 15 jours).
+
+`POST /api/etv/sync-dealer {dealer}` (`dealer` vide = toutes), appelé par eTradeValue seulement
+(signature `CALCAUTO_LINK_SECRET`, préfixe `sync:` sur l'heure et le corps ; une signature d'équipe ou de
+transfert est refusée ici). eTradeValue l'appelle dès qu'une reprise est créée, puis toutes les 30 minutes.
+`services/etv_sync.py` :
+- `linked_users` : les comptes reliés et actifs de la concession (conseiller, directeur, admin), jamais la
+  démo ni un compte bloqué ;
+- pour chacun, ses dossiers sont relus dans eTradeValue par la route signée habituelle (qui revérifie le
+  compte et sa concession), puis recopiés par `apply_dossiers` — la même fonction que `POST /api/etv/sync` ;
+- relances posées une seule fois, pour le conseiller de la reprise ; une relance déjà faite reste faite ;
+- une seule recopie à la fois (`Pending`) ; la route répond tout de suite et le travail se fait ensuite ;
+- un compte refusé par eTradeValue n'arrête pas les autres. Rien n'est envoyé au client.
+
+Tests : `backend/tests/test_etv_sync.py` (6).
