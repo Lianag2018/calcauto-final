@@ -15,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { LogoOpening } from '../components/LogoOpening';
+import { etvEntryUrl, showEtvEntry } from '../utils/etvEntry';
 
 export default function LoginScreen() {
   const { width: windowWidth } = useWindowDimensions();
@@ -27,6 +28,9 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  // Pleine page dans un navigateur : on offre d'abord le compte eTradeValue.
+  const etvEntry = Platform.OS === 'web' && typeof window !== 'undefined' && showEtvEntry(window);
+  const openEtradeValue = () => { window.location.href = etvEntryUrl(process.env.EXPO_PUBLIC_ETV_APP_URL); };
 
   const handleSubmit = async () => {
     setError('');
@@ -113,6 +117,18 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
+          {etvEntry && isLogin ? (
+            <View style={styles.etvEntry}>
+              <TouchableOpacity style={styles.submitButton} onPress={openEtradeValue} testID="etv-entry">
+                <Text style={styles.submitButtonText}>Entrer avec mon compte eTradeValue</Text>
+              </TouchableOpacity>
+              <Text style={styles.etvEntryHint}>
+                Le même compte que le Bureau web et l'application eTradeValue.
+              </Text>
+              <Text style={styles.etvEntryOr}>ou avec un compte CalcAuto par courriel</Text>
+            </View>
+          ) : null}
+
           <View style={styles.form}>
             {!isLogin && (
               <View style={styles.inputContainer}>
@@ -172,14 +188,14 @@ export default function LoginScreen() {
             )}
 
             <TouchableOpacity 
-              style={[styles.submitButton, loading && styles.submitButtonDisabled]}
+              style={[etvEntry && isLogin ? styles.secondaryButton : styles.submitButton, loading && styles.submitButtonDisabled]}
               onPress={handleSubmit}
               disabled={loading}
             >
               {loading ? (
                 <ActivityIndicator color="#07090e" />
               ) : (
-                <Text style={styles.submitButtonText}>
+                <Text style={etvEntry && isLogin ? styles.secondaryButtonText : styles.submitButtonText}>
                   {isLogin ? 'Se connecter' : "S'inscrire"}
                 </Text>
               )}
@@ -293,6 +309,34 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     alignItems: 'center',
     marginTop: 8,
+  },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: '#e6c65a',
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  secondaryButtonText: {
+    color: '#e6c65a',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  etvEntry: {
+    marginBottom: 20,
+  },
+  etvEntryHint: {
+    color: '#9aa3b1',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  etvEntryOr: {
+    color: '#9aa3b1',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 24,
   },
   submitButtonDisabled: {
     opacity: 0.7,
