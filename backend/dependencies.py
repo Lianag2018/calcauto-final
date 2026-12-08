@@ -74,7 +74,8 @@ def get_rate_for_term(rates, term: int) -> float:
 async def require_admin(authorization: Optional[str] = Header(None)):
     """Verifie que l'utilisateur est admin"""
     user = await get_current_user(authorization)
-    is_admin = user.get("is_admin", False) or user.get("email") == ADMIN_EMAIL
+    from services.etv_link import is_platform_super
+    is_admin = user.get("is_admin", False) or user.get("email") == ADMIN_EMAIL or is_platform_super(user)
     if not is_admin:
         raise HTTPException(status_code=403, detail="Acces reserve aux administrateurs")
     return user

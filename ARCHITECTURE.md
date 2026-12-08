@@ -1011,3 +1011,10 @@ But : toutes les concessions lisent leur inventaire au même endroit, eTradeValu
 - **Reste à faire après l'ouverture** : arrêter la recopie dans eTradeValue (`server_inventaire.py`, étape « MongoDB CalcAuto ») seulement quand tous les comptes de la première concession sont reliés ; les photos ne sont pas dans la réponse (l'écran ne s'en sert pas).
 - À fusionner après la PR d'eTradeValue du même lot (sinon la route ne donne rien pour la première concession : la recopie reste, rien ne casse).
 - Tests : `backend/tests/test_lot3_inventaire_source_unique.py` (8 cas).
+
+## Super-admin de la plateforme — 7 décembre 2026
+
+- Demande de Daniel : être super-admin dans CalcAuto aussi. Le billet signé d'eTradeValue porte `super` pour le super-admin de la plateforme ; CalcAuto le garde dans `etv_super`, reposé à chaque entrée (un billet sans la marque retire le droit).
+- `etv_link.is_platform_super(user)` : admin, import des programmes (`is_import_owner`) et onglet Admin sur toutes les concessions (`admin_dealer`), quelle que soit la concession où il travaille. Ce qu'il crée reste étiqueté à cette concession, et il y voit l'inventaire de cette concession.
+- Un admin ordinaire d'une concession, un compte bloqué ou un billet falsifié n'y gagnent rien.
+- Tests : `backend/tests/test_super_admin_plateforme.py`.
