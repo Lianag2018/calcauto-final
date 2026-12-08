@@ -162,3 +162,23 @@ def test_comparaison_avant_d_ouvrir():
     assert (out["recopie"], out["etradevalue"], out["identiques"]) == (3, 3, 1)
     assert out["seulement_recopie"] == ["A2"] and out["seulement_etradevalue"] == ["B9"]
     assert out["ecarts"] == [{"stock_no": "A3", "ecarts": {"model_code": {"recopie": "", "etradevalue": "DT6X98"}}}]
+
+
+def test_compteurs_d_une_autre_concession_suivent_sa_liste(world, monkeypatch):
+    """Les compteurs lisaient seulement la base de CalcAuto : 0 partout au-dessus d'une liste pleine."""
+    async def no_costs(_vehicles, _user):
+        return None
+    monkeypatch.setattr(inventory.invoice_costs, "attach", no_costs)
+    world.answer = payload(site_row("W1"), site_row("W2", type="occasion", pdsf=0), dealer="weedon")
+    stats = run(inventory._inventory_stats(AILLEURS))
+    assert (stats["total"], stats["disponible"], stats["neuf"], stats["occasion"]) == (2, 2, 1, 1)
+    assert stocks(run(inventory._on_site_only([], AILLEURS))) == []      # toujours rien de Kennebec
+
+
+def test_compteurs_de_kennebec_inchanges(world, monkeypatch):
+    async def no_costs(_vehicles, _user):
+        return None
+    monkeypatch.setattr(inventory.invoice_costs, "attach", no_costs)
+    stats = run(inventory._inventory_stats(KEN))
+    assert stats["total"] == 3 and world.calls == 0                      # aucune lecture d'eTradeValue
+
