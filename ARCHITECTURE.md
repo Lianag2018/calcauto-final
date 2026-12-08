@@ -1042,4 +1042,15 @@ personne s'y connecte au besoin et eTradeValue rouvre CalcAuto avec un billet si
 
 - Adresse d'eTradeValue : `EXPO_PUBLIC_ETV_APP_URL` (défaut `https://app.etradevalue.ca`).
 - Pas de bouton dans le cadre d'eTradeValue ni dans l'application : on y arrive déjà par billet.
-- La connexion par courriel (anciens comptes CalcAuto) et « S'inscrire » restent en dessous, inchangées.
+- La connexion par courriel (anciens comptes CalcAuto) reste en dessous, inchangée.
+
+## Inscription libre fermée (8 déc. 2026)
+
+Règle de Daniel : pas de compte de concession, pas d'inscription. `POST /api/auth/register`
+répond 410 pour tout le monde et l'écran de connexion n'offre plus « S'inscrire ».
+Un compte CalcAuto naît seulement par le billet d'eTradeValue (`/api/auth/etv-login`),
+donc d'un conseiller, d'un directeur ou d'un admin créé par sa concession.
+
+- Les comptes déjà créés par inscription libre (`self_registered`) ne sont ni effacés ni
+  bloqués : ils se connectent encore par courriel, sans inventaire partagé ni concession.
+- Tests : `backend/tests/test_portes_fermees.py` (410, et plus aucun écran n'appelle l'inscription).

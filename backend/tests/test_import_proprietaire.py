@@ -61,9 +61,10 @@ def test_aucun_mot_de_passe_dans_les_demandes():
 
 @pytest.mark.parametrize("email", ["x@kennebec.etradevalue", "X@KENNEBEC.ETRADEVALUE", auth.ADMIN_EMAIL])
 def test_inscription_refusee_pour_les_adresses_reservees(email):
+    # 8 déc. 2026 : l'inscription libre est fermée pour tout le monde (410).
     with pytest.raises(HTTPException) as refus:
         asyncio.run(auth.register_user(SimpleNamespace(name="x", email=email, password="x")))
-    assert refus.value.status_code == 400
+    assert refus.value.status_code == 410
 
 
 # 1er déc. : après les programmes, l'import du guide résiduel recevait « Token invalide »
