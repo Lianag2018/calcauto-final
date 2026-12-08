@@ -17,6 +17,8 @@ interface User {
   etv_role?: string;
   etv_name?: string;
   etv_phone?: string;
+  // Lot 4 : marques dont la concession vend du neuf ; vide = inconnues
+  etv_brands?: string[];
 }
 
 interface AuthContextType {

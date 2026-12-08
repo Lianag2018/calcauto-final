@@ -967,3 +967,63 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Corrections 2026 : WDEM75 = Durango SRT Hellcat (pas R/T), WDES75 = GT HEMI V8, LBEL29 = Charger R/T 2 portes, LBEL49 = Charger GT 4 portes, RUES53 = Pacifica Pinnacle hybride rechargeable (PHEV). RUCL53 reste Grand Caravan (marque Chrysler au Canada).
 - Doute à valider : la fiche 2027 de LBEL49 dit R/T 4 portes alors qu'EZ Order 2026 le nomme GT 4 portes.
 - Test : `test_ez_order_2026_all_brands`.
+
+## Inventaire de la concession du compte — 7 décembre 2026
+
+Règle de Daniel : jamais l'inventaire de Kennebec dans une autre concession, mais le sien à elle ;
+marque hors Stellantis (Kia…) : usagés seulement, puisque les programmes neufs de CalcAuto sont ceux de Stellantis.
+
+- Kennebec (et un compte sans concession) : inventaire partagé `SHARED_KENNEBEC`, inchangé.
+- Autre concession reliée à eTradeValue : `services/etv_inventory.py` lit `GET /api/calcauto/inventaire`
+  d'eTradeValue (même signature que les dossiers), gardé 10 minutes par concession. Une réponse d'une autre
+  concession est refusée ; si eTradeValue ne répond pas, la dernière réponse connue sert, sinon rien.
+- Ces fiches ne sont pas copiées dans Mongo : `owner_id` = `ETV:<concession>`, `read_only` (pas de statut, de
+  modification ni de suppression ; ça se change sur le site). Une fiche entrée à la main ou par facture
+  garde la priorité sur le même numéro de stock.
+- `GET /api/inventory/source` : d'où vient la liste, date de la dernière lecture du site, `stale` après 36 h.
+  L'écran Inventaire (`utils/inventorySource.ts`) garde la liste affichée et avertit « pas à jour ».
+- Les statistiques du haut (`/inventory/stats/summary`) ne comptent encore que les fiches de Mongo.
+
+## Lot 2 « base par concession » — 7 décembre 2026
+
+Décision de Daniel : une seule base (MongoDB), filtrée par concession. Le lot 1 fermait les fuites ; le lot 2 fait porter sa concession à chaque fiche. Aucune concession n'est nommée dans ce code.
+
+- **Étiquette** (`backend/services/dealer_stamp.py`) : `stamp(doc, user)` pose `dealer_slug` à la création d'un client (`/contacts`, `/contacts/bulk`, synchronisation eTradeValue), d'une soumission, d'une meilleure offre et d'un véhicule personnel (ajout à la main ou facture numérisée). Un compte sans concession n'étiquette rien ; le compte propriétaire sans concession compte pour la première de `CALCAUTO_ADMIN_DEALERS`.
+- **Vues d'équipe** : `/submissions/team` (directeur), « Mon équipe » d'eTradeValue (`etv_team.team_crm`) et les relances faites depuis eTradeValue (`etv_crm.act`) écartent une fiche étiquetée pour une autre concession, même si son vendeur est aujourd'hui dans celle-ci (`in_dealer`). Une ancienne fiche sans étiquette suit son vendeur, comme avant.
+- **Vues personnelles** : inchangées, par `owner_id`. Un compte appartient à une seule concession ; filtrer en plus par étiquette cacherait à quelqu'un ses propres clients si le nom de sa concession changeait.
+- **Transfert entre conseillers** (`etv_transfer`) : les fiches et les offres déplacées reçoivent la concession du transfert.
+- **Options de véhicule** (`vehicle_options`) : rangées par concession (`options_filter`, `options_scope`) et plus seulement par numéro de stock. Avant, deux concessions avec le même numéro de stock lisaient et effaçaient les options l'une de l'autre. Les options d'avant l'étiquette restent à l'inventaire commun. Supprimer une fiche personnelle n'efface plus les options de la fiche commune du même numéro. `/product-codes/{code}/financing` lit la session quand l'écran l'envoie (il l'envoie maintenant).
+- **Onglet Admin** (`routers/admin.py`) : la liste des comptes, bloquer, débloquer et les statistiques sont limités à la concession de l'admin (`admin_dealer`). Seul le propriétaire (`is_import_owner`) voit toutes les concessions. Un compte d'une autre concession répond 404.
+- **Frais par concession** (`backend/services/dealer_fees.py`, collection `dealer_settings`) : `GET /api/dealer/fees` donne les frais proposés au compte (dossier neuf, dossier occasion, RDPRM) ; `PUT /api/admin/dealer-fees/{concession}` les règle (un admin de concession : la sienne seulement ; le propriétaire : toutes). Sans réglage, les montants habituels (259,95 / 159,95 / 100) restent, donc rien ne change tant que personne n'en enregistre d'autres. L'écran (`frontend/utils/etvDossier.ts`, `applyDealerFees`) les lit à l'ouverture ; un montant entré à la main ou repris d'une soumission reste.
+- **Rattrapage** : `backend/scripts/backfill_dealer_slug.py` étiquette les fiches d'avant. Sans `--apply`, il compte seulement. **Pas encore lancé en production** : il écrit dans la base, il faut le oui de Daniel.
+- Tests : `backend/tests/test_lot2_base_par_concession.py` (11 cas, base simulée).
+
+Ce que le lot 2 ne fait pas : `inventory_overrides` reste par numéro de stock (il ne sert qu'à l'inventaire commun, qui disparaît au lot 3) ; aucun écran pour régler les frais (la route existe, l'écran reste à faire) ; les droits d'admin restent réservés aux concessions de `CALCAUTO_ADMIN_DEALERS` ; les programmes par marque sont le lot 4.
+
+## Lot 3 « une seule source d'inventaire » — 7 décembre 2026
+
+But : toutes les concessions lisent leur inventaire au même endroit, eTradeValue, par la même route signée (`GET /api/calcauto/inventaire`). La première concession recevait le sien par une recopie à part : le serveur d'eTradeValue écrit directement dans la base de CalcAuto (collection `inventory`, propriétaire commun).
+
+- **Interrupteur** : variable `CALCAUTO_SHARED_INVENTORY_SOURCE` sur le service CalcAuto. Absente (défaut) : rien ne change, la recopie sert. À `etradevalue` : l'inventaire commun est lu dans eTradeValue. **Fermé en production tant que Daniel n'a pas dit oui.**
+- **Lecture** (`services/etv_inventory.py` : `shared_from_site`, `to_shared`, `last_known` ; `routers/inventory.py` : `_shared_site_rows`, `_swap_shared`, `_shared_one`, `_by_stock`) : les fiches lues gardent le propriétaire commun, donc les corrections de code (`inventory_overrides`), la liste DealerConnect, les coûtants et le jumelage des programmes marchent comme avant. Liste, fiche, statistiques, codes d'une ligne de programme, suggestions de code et correction d'une fiche passent tous par là.
+- **Garde-fous** : eTradeValue muet, réponse vide ou réponse d'une autre concession = la recopie reste affichée. Un compte d'une autre concession ne reçoit jamais l'inventaire commun. Un ancien compte non relié à eTradeValue ne peut pas signer d'appel : il suit la dernière lecture faite par un compte relié (gardée 10 minutes en mémoire), sinon la recopie.
+- **Vérifier avant d'ouvrir** : `GET /api/inventory/source/compare` (admin relié à la concession de l'inventaire commun) donne les écarts entre la recopie et eTradeValue : véhicules d'un seul côté, différences de prix, PDSF, année, type, code et NIV. Ne change rien.
+- **Reste à faire après l'ouverture** : arrêter la recopie dans eTradeValue (`server_inventaire.py`, étape « MongoDB CalcAuto ») seulement quand tous les comptes de la première concession sont reliés ; les photos ne sont pas dans la réponse (l'écran ne s'en sert pas).
+- À fusionner après la PR d'eTradeValue du même lot (sinon la route ne donne rien pour la première concession : la recopie reste, rien ne casse).
+- Tests : `backend/tests/test_lot3_inventaire_source_unique.py` (8 cas).
+
+## Super-admin de la plateforme — 7 décembre 2026
+
+- Demande de Daniel : être super-admin dans CalcAuto aussi. Le billet signé d'eTradeValue porte `super` pour le super-admin de la plateforme ; CalcAuto le garde dans `etv_super`, reposé à chaque entrée (un billet sans la marque retire le droit).
+- `etv_link.is_platform_super(user)` : admin, import des programmes (`is_import_owner`) et onglet Admin sur toutes les concessions (`admin_dealer`), quelle que soit la concession où il travaille. Ce qu'il crée reste étiqueté à cette concession, et il y voit l'inventaire de cette concession.
+- Un admin ordinaire d'une concession, un compte bloqué ou un billet falsifié n'y gagnent rien.
+- Tests : `backend/tests/test_super_admin_plateforme.py`.
+
+## Lot 4 — programmes selon la marque de la concession — 7 décembre 2026
+
+- Le billet signé d'eTradeValue porte `brands` ; CalcAuto le garde dans `etv_brands`, reposé à chaque entrée.
+- `services/program_brands.py` : `brand_query(user)` donne le filtre Mongo des programmes du compte. `GET /api/programs` et `GET /api/periods` l'appliquent quand l'appel porte une session ; la période « la plus récente » est alors celle des marques du compte.
+- Rien n'est filtré quand les marques sont inconnues (ancien compte, billet d'avant le lot 4) ni pour un appel sans session (écrans de gestion et d'import, qui montrent tout).
+- Écran du calculateur (`frontend/app/(tabs)/index.tsx`) : envoie la session ; une concession dont les programmes ne sont pas encore importés lit « Les programmes Kia ne sont pas encore dans CalcAuto » (`frontend/utils/programBrands.ts`), ses usagés se calculent quand même.
+- Pour servir une autre marque : importer ses programmes avec `brand` = le nom de la marque. Les tableaux de location (SCI, TAQ) restent ceux de Stellantis ; ceux de Kia ou BMW restent à trouver.
+- Tests : `backend/tests/test_lot4_programmes_par_marque.py`, `frontend/tests/programBrands.test.ts`.

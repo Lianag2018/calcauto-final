@@ -56,14 +56,15 @@ async def etv_login(body: TicketLogin):
         raise _http_error(err) from None
 
     email = account_email(identity["username"], identity["dealer_slug"])
-    admin = is_calcauto_admin(identity["role"], identity["dealer_slug"])
+    admin = is_calcauto_admin(identity["role"], identity["dealer_slug"]) or identity.get("super") is True
     etv_fields = etv_profile_fields(identity)
     # Compte CalcAuto que cette personne a relié elle-même (son mot de passe à l'appui) :
     # elle y retrouve ses contacts et ses soumissions, avec ses dossiers d'évaluation.
     linked = await db.users.find_one({"etv_link_key": email})
     if linked:
         public_user = {"name": linked.get("name") or identity["name"], "email": linked["email"],
-                       "is_admin": bool(linked.get("is_admin")) or linked["email"] == ADMIN_EMAIL, "can_import": is_import_owner(linked, ADMIN_EMAIL), **etv_fields}
+                       "is_admin": bool(linked.get("is_admin")) or linked["email"] == ADMIN_EMAIL or etv_fields["etv_super"],
+                       "can_import": is_import_owner({**linked, **etv_fields}, ADMIN_EMAIL), **etv_fields}
     else:
         public_user = {"name": identity["name"], "email": email, "is_admin": admin,
                        "can_import": is_import_owner({"email": email, **etv_fields}, ADMIN_EMAIL), **etv_fields}
