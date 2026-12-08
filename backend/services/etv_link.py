@@ -14,6 +14,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from services.program_brands import clean_brands
+
 STAFF_ROLES = ("admin", "directeur", "conseiller")
 SHARED_INVENTORY_DEALER = "kennebec"  # l'inventaire partagé actuel est celui de Kennebec
 
@@ -73,7 +75,9 @@ def verify_ticket(ticket: str, now: Optional[float] = None) -> Dict[str, Any]:
             "phone": _phone(payload.get("phone")),
             "photo": image_url(payload.get("photo")), "dealer_logo": image_url(payload.get("dealer_logo")),
             # Super-admin de la plateforme eTradeValue : le billet est signé, on peut s'y fier.
-            "super": payload.get("super") is True and role == "admin"}
+            "super": payload.get("super") is True and role == "admin",
+            # Lot 4 : marques de la concession ; [] = inconnues, les programmes ne sont pas filtrés.
+            "brands": clean_brands(payload.get("brands"))}
 
 
 def image_url(value) -> str:
@@ -105,7 +109,8 @@ def _phone(value) -> str:
 # Champs du profil eTradeValue gardés sur le compte. Le jumelage d'un compte existant
 # recopie exactement cette liste : un champ ajouté ici suit partout.
 ETV_PROFILE_KEYS = ("dealer_slug", "etv_username", "etv_role", "etv_name", "etv_email",
-                    "etv_dealer_name", "etv_phone", "etv_photo", "etv_dealer_logo", "etv_super")
+                    "etv_dealer_name", "etv_phone", "etv_photo", "etv_dealer_logo", "etv_super",
+                    "etv_brands")
 
 
 def etv_profile_fields(identity) -> dict:
@@ -116,7 +121,9 @@ def etv_profile_fields(identity) -> dict:
             "etv_phone": identity.get("phone") or "",
             "etv_photo": identity.get("photo") or "", "etv_dealer_logo": identity.get("dealer_logo") or "",
             # Reposé à chaque entrée : un billet sans la marque retire le droit.
-            "etv_super": identity.get("super") is True}
+            "etv_super": identity.get("super") is True,
+            # Reposées à chaque entrée : la concession où la personne travaille maintenant.
+            "etv_brands": clean_brands(identity.get("brands"))}
 
 
 def is_platform_super(user) -> bool:

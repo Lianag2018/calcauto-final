@@ -1018,3 +1018,12 @@ But : toutes les concessions lisent leur inventaire au même endroit, eTradeValu
 - `etv_link.is_platform_super(user)` : admin, import des programmes (`is_import_owner`) et onglet Admin sur toutes les concessions (`admin_dealer`), quelle que soit la concession où il travaille. Ce qu'il crée reste étiqueté à cette concession, et il y voit l'inventaire de cette concession.
 - Un admin ordinaire d'une concession, un compte bloqué ou un billet falsifié n'y gagnent rien.
 - Tests : `backend/tests/test_super_admin_plateforme.py`.
+
+## Lot 4 — programmes selon la marque de la concession — 7 décembre 2026
+
+- Le billet signé d'eTradeValue porte `brands` ; CalcAuto le garde dans `etv_brands`, reposé à chaque entrée.
+- `services/program_brands.py` : `brand_query(user)` donne le filtre Mongo des programmes du compte. `GET /api/programs` et `GET /api/periods` l'appliquent quand l'appel porte une session ; la période « la plus récente » est alors celle des marques du compte.
+- Rien n'est filtré quand les marques sont inconnues (ancien compte, billet d'avant le lot 4) ni pour un appel sans session (écrans de gestion et d'import, qui montrent tout).
+- Écran du calculateur (`frontend/app/(tabs)/index.tsx`) : envoie la session ; une concession dont les programmes ne sont pas encore importés lit « Les programmes Kia ne sont pas encore dans CalcAuto » (`frontend/utils/programBrands.ts`), ses usagés se calculent quand même.
+- Pour servir une autre marque : importer ses programmes avec `brand` = le nom de la marque. Les tableaux de location (SCI, TAQ) restent ceux de Stellantis ; ceux de Kia ou BMW restent à trouver.
+- Tests : `backend/tests/test_lot4_programmes_par_marque.py`, `frontend/tests/programBrands.test.ts`.

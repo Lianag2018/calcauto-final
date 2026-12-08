@@ -29,6 +29,7 @@ import html2canvas from 'html2canvas';
 // Import components and i18n
 import { AnimatedSplashScreen } from '../../components/AnimatedSplashScreen';
 import { GaugeMark } from '../../components/GaugeMark';
+import { noProgramsText } from '../../utils/programBrands';
 import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, pairDesired, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, applyDealerFees, feeAfterDealer, RDPRM_FEE, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
@@ -409,9 +410,14 @@ export default function HomeScreen() {
     const MIN_LOADING_TIME = 2000; // Minimum 2 seconds for animation
     
     try {
+      // Lot 4 : la session dit au serveur de quelle concession on est ; il ne renvoie
+      // que les programmes de ses marques.
+      const sessionToken = await getToken();
+      const sessionHeaders: Record<string, string> = sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {};
+
       // Load available periods
       try {
-        const periodsRes = await axios.get(`${API_URL}/api/periods`);
+        const periodsRes = await axios.get(`${API_URL}/api/periods`, { headers: sessionHeaders });
         setAvailablePeriods(periodsRes.data);
       } catch (e) {
         console.log('Could not load periods');
@@ -453,7 +459,7 @@ export default function HomeScreen() {
       }
       
       const response = await axios.get(url, {
-        headers: { 'Cache-Control': 'no-cache' }
+        headers: { 'Cache-Control': 'no-cache', ...sessionHeaders }
       });
       setPrograms(response.data);
       // Sort programs by sort_order (logical trim hierarchy from manufacturer)
@@ -517,7 +523,8 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     if (firstFocus.current) { firstFocus.current = false; return; }
     let cancelled = false;
-    axios.get(`${API_URL}/api/periods`).then(res => {
+    getToken().then(token => axios.get(`${API_URL}/api/periods`,
+      { headers: token ? { Authorization: `Bearer ${token}` } : {} })).then(res => {
       if (cancelled || JSON.stringify(res.data) === knownPeriods.current) return;
       loadPrograms();
     }).catch(() => {});
@@ -2693,7 +2700,7 @@ export default function HomeScreen() {
                 <Text style={styles.loadingText}>{t.loadingPrograms}</Text>
               </View>
             ) : filteredPrograms.length === 0 ? (
-              <Text style={styles.noDataText}>{t.vehicle.noPrograms}</Text>
+              <Text style={styles.noDataText}>{noProgramsText(programs.length, user?.etv_brands, lang, t.vehicle.noPrograms)}</Text>
             ) : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.programsScroll}>
                 {filteredPrograms.map((program) => (
