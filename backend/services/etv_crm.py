@@ -16,6 +16,7 @@ import re
 import time
 from datetime import datetime, timedelta
 
+from services.dealer_stamp import in_dealer
 from services.etv_link import LinkError, link_secret, sign
 from services.etv_team import DEALER_RE, SKEW_SECONDS, _sellers
 from services.followup import is_repeat_done, next_reminder
@@ -83,7 +84,7 @@ async def act(db, req, admin_email="", now=None) -> dict:
     collection = db.submissions if req["kind"] == "submission" else db.contacts
     row = await collection.find_one({"id": req["id"]})
     owner = (row or {}).get("owner_id")
-    if not row or owner not in sellers:
+    if not row or owner not in sellers or not in_dealer(row, req["dealer"]):
         raise LinkError(404, "Relance introuvable.")
     if req["scope"] == "seller" and sellers[owner]["username"] != req["actor"]:
         raise LinkError(404, "Relance introuvable.")

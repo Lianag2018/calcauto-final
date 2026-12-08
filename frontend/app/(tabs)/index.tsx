@@ -29,7 +29,7 @@ import html2canvas from 'html2canvas';
 // Import components and i18n
 import { AnimatedSplashScreen } from '../../components/AnimatedSplashScreen';
 import { GaugeMark } from '../../components/GaugeMark';
-import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, pairDesired, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
+import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, pairDesired, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, applyDealerFees, feeAfterDealer, RDPRM_FEE, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
 import { TradeInfo, tradeFacts, tradeForClient, tradeFromDossier, tradeSmsLines } from '../../utils/tradeVehicle';
@@ -319,9 +319,9 @@ export default function HomeScreen() {
   const [accessories, setAccessories] = useState<Array<{description: string; price: string}>>([]);
   
   // Frais additionnels (taxables)
-  const [fraisDossier, setFraisDossier] = useState('259.95');
+  const [fraisDossier, setFraisDossier] = useState<string>(DOSSIER_FEE.neuf);
   const [taxePneus, setTaxePneus] = useState('15');
-  const [fraisRDPRM, setFraisRDPRM] = useState('100');
+  const [fraisRDPRM, setFraisRDPRM] = useState<string>(RDPRM_FEE.value);
   const [assurancePareBrise, setAssurancePareBrise] = useState<string>(WINDSHIELD_FEE);
   const [fraisDivers, setFraisDivers] = useState('');
   const fraisAutres = otherFees(assurancePareBrise, fraisDivers);
@@ -417,6 +417,22 @@ export default function HomeScreen() {
         console.log('Could not load periods');
       }
       
+      // Frais proposés par la concession du compte (sinon les montants habituels restent)
+      try {
+        const token = await getToken();
+        if (token) {
+          const feesRes = await axios.get(`${API_URL}/api/dealer/fees`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          const before = applyDealerFees(feesRes.data?.fees);
+          setFraisDossier(current => feeAfterDealer(current, [before.neuf, before.usage],
+            current === before.usage && before.usage !== before.neuf ? DOSSIER_FEE.usage : DOSSIER_FEE.neuf));
+          setFraisRDPRM(current => feeAfterDealer(current, [before.rdprm], RDPRM_FEE.value));
+        }
+      } catch (e) {
+        console.log('Could not load dealer fees');
+      }
+
       // Load inventory
       try {
         const token = await getToken();
@@ -539,6 +555,8 @@ export default function HomeScreen() {
       }
       
       try {
+        // La session dit de quelle concession lire les options du véhicule (lot 2).
+        const financingToken = await getToken();
         const response = await axios.get(
           `${API_URL}/api/product-codes/${selectedInventory.model_code}/financing`,
           { params: {
@@ -547,7 +565,7 @@ export default function HomeScreen() {
             model: selectedInventory.model,
             trim: selectedInventory.trim || '',
             stock_no: selectedInventory.stock_no,
-          } }
+          }, headers: financingToken ? { Authorization: `Bearer ${financingToken}` } : undefined }
         );
         
         if (response.data.success && response.data.financing) {

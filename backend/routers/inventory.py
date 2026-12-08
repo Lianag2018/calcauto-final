@@ -9,7 +9,7 @@ from models import (
     InventoryVehicle, InventoryCreate, InventoryUpdate,
     VehicleOption, ProductCode
 )
-from dependencies import get_current_user, require_admin, ADMIN_EMAIL
+from dependencies import get_current_user, get_optional_user, require_admin, ADMIN_EMAIL
 from services.window_sticker import fetch_window_sticker, save_window_sticker_to_db
 from routers.invoice import get_full_vehicle_info, _CODE_PROGRAM_MAPPING
 from product_code_lookup import codes_for_year, dated_identity, lookup_product_code
@@ -20,6 +20,7 @@ import httpx
 from services import invoice_costs
 from services.shared_inventory import SHARED_OWNER, calc_price, drop_stale_shared
 from services.etv_link import can_edit_vehicle_identity, inventory_owners, sees_shared_inventory
+from services.dealer_stamp import options_filter, options_scope, stamp
 
 router = APIRouter()
 
@@ -117,11 +118,13 @@ async def _latest_programs() -> List[Dict[str, Any]]:
     return await db.programs.find(query, {"_id": 0}).to_list(2000)
 
 
-async def _options_by_stock(stock_numbers: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+async def _options_by_stock(stock_numbers: List[str], user: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """Options des véhicules, pour la concession de ce compte seulement (lot 2) : deux
+    concessions peuvent avoir le même numéro de stock."""
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     if not stock_numbers:
         return grouped
-    cursor = db.vehicle_options.find({"stock_no": {"$in": stock_numbers}}, {"_id": 0}).sort("order", 1)
+    cursor = db.vehicle_options.find(options_filter(user, list(stock_numbers)), {"_id": 0}).sort("order", 1)
     async for option in cursor:
         grouped.setdefault(option.get("stock_no"), []).append(option)
     return grouped
@@ -207,26 +210,27 @@ def _match_summary(result: Dict[str, Any], programs: List[Dict[str, Any]]) -> Di
     }
 
 
-async def _attach_program_matches(vehicles: List[Dict[str, Any]]) -> None:
+async def _attach_program_matches(vehicles: List[Dict[str, Any]], user: Optional[Dict[str, Any]]) -> None:
     """Ajoute à chaque véhicule la ligne de programme qui s'applique à lui,
     en respectant les codes de produit et les exclusions de la ligne."""
     programs = await _latest_programs()
     if not programs or not vehicles:
         return
-    options = await _options_by_stock([v.get("stock_no") for v in vehicles if v.get("stock_no")])
+    options = await _options_by_stock([v.get("stock_no") for v in vehicles if v.get("stock_no")], user)
     for vehicle in vehicles:
         described = _vehicle_for_matching(vehicle, options.get(vehicle.get("stock_no"), []))
         vehicle["program_match"] = _match_summary(match_program(described, programs), programs)
 
 
-async def _save_options(stock_no: str, options: List[Dict[str, Any]]) -> None:
+async def _save_options(stock_no: str, options: List[Dict[str, Any]], user: Dict[str, Any]) -> None:
     if not options:
         return
-    await db.vehicle_options.delete_many({"stock_no": stock_no})
+    await db.vehicle_options.delete_many(options_filter(user, stock_no))
     for index, option in enumerate(options):
         await db.vehicle_options.insert_one({
             "id": str(uuid.uuid4()),
             "stock_no": stock_no,
+            "dealer_slug": options_scope(user),
             "product_code": str(option.get("product_code", option.get("code", "")) or ""),
             "order": index,
             "description": str(option.get("description", "") or ""),
@@ -297,7 +301,7 @@ async def get_inventory(
         vehicle.update(calc_price(vehicle))
 
     try:
-        await _attach_program_matches(vehicles)
+        await _attach_program_matches(vehicles, user)
     except Exception as e:
         logger.warning(f"Association inventaire -> programme impossible: {e}")
 
@@ -322,7 +326,7 @@ async def get_inventory_vehicle(stock_no: str, authorization: Optional[str] = He
     
     # Get options for this vehicle
     options = []
-    async for opt in db.vehicle_options.find({"stock_no": stock_no}, {"_id": 0}).sort("order", 1):
+    async for opt in db.vehicle_options.find(options_filter(user, stock_no), {"_id": 0}).sort("order", 1):
         options.append(opt)
     
     vehicle["options"] = options
@@ -382,8 +386,8 @@ async def create_inventory_vehicle(vehicle: InventoryCreate, authorization: Opti
         model_code=(vehicle.model_code or "").upper().strip()
     )
     
-    await db.inventory.insert_one(vehicle_data.dict())
-    await _save_options(vehicle.stock_no, vehicle.options)
+    await db.inventory.insert_one(stamp(vehicle_data.dict(), user, ADMIN_EMAIL))
+    await _save_options(vehicle.stock_no, vehicle.options, user)
     return {
         "success": True, 
         "vehicle": vehicle_data.dict(), 
@@ -594,7 +598,7 @@ async def update_inventory_vehicle(stock_no: str, update: InventoryUpdate, autho
         if current:
             if update_data.get("model_code"):
                 response["code_learned"] = await _learn_code(current[0], update_data["model_code"], user)
-            await _attach_program_matches(current)
+            await _attach_program_matches(current, user)
             response["program_match"] = current[0].get("program_match")
             response["model_code"] = current[0].get("model_code")
             response["trim"] = current[0].get("trim") or _title_trim(current[0])
@@ -612,8 +616,10 @@ async def delete_inventory_vehicle(stock_no: str, authorization: Optional[str] =
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Véhicule non trouvé")
     
-    # Also delete associated options
-    await db.vehicle_options.delete_many({"stock_no": stock_no})
+    # Les options de CE véhicule seulement : le même numéro peut exister dans une autre concession.
+    # Une fiche personnelle supprimée laisse aussi intactes celles de l'inventaire commun.
+    if not await db.inventory.find_one({"stock_no": stock_no, "owner_id": _owners(user)}):
+        await db.vehicle_options.delete_many(options_filter(user, stock_no))
     
     return {"success": True, "message": f"Véhicule {stock_no} supprimé"}
 
@@ -652,6 +658,7 @@ async def add_vehicle_option(stock_no: str, option: VehicleOption, authorization
     
     option_data = option.dict()
     option_data["stock_no"] = stock_no
+    option_data["dealer_slug"] = options_scope(user)
     
     await db.vehicle_options.insert_one(option_data)
     return {"success": True, "message": "Option ajoutée"}
@@ -717,7 +724,7 @@ async def get_program_model_codes(program_id: str, authorization: Optional[str] 
     vehicles = _dedupe_by_stock(await _on_site_only(
         await db.inventory.find(query, {"_id": 0}).to_list(5000)), user["id"])
     await _apply_overrides(vehicles)
-    options = await _options_by_stock([v.get("stock_no") for v in vehicles])
+    options = await _options_by_stock([v.get("stock_no") for v in vehicles], user)
     for vehicle in vehicles:
         described = _vehicle_for_matching(vehicle, options.get(vehicle.get("stock_no"), []))
         code = (described.get("code") or "").upper()
@@ -887,6 +894,7 @@ async def get_product_code_financing(
     model: Optional[str] = None,
     trim: Optional[str] = None,
     stock_no: Optional[str] = None,
+    authorization: Optional[str] = Header(None),
 ):
     """
     Promotions qui s'appliquent à un code de produit, lues dans le programme
@@ -898,7 +906,10 @@ async def get_product_code_financing(
 
     programs = await _latest_programs()
     if programs:
-        options = (await _options_by_stock([stock_no])).get(stock_no, []) if stock_no else []
+        # Avec une session : les options de la concession du compte. Sans session (ancien
+        # écran) : celles de l'inventaire commun, comme avant.
+        user = await get_optional_user(authorization)
+        options = (await _options_by_stock([stock_no], user)).get(stock_no, []) if stock_no else []
         master = lookup_product_code(code, year, [o.get("product_code") for o in options]) or {}
         vehicle = _vehicle_for_matching({
             "model_code": code,

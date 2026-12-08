@@ -967,3 +967,19 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Corrections 2026 : WDEM75 = Durango SRT Hellcat (pas R/T), WDES75 = GT HEMI V8, LBEL29 = Charger R/T 2 portes, LBEL49 = Charger GT 4 portes, RUES53 = Pacifica Pinnacle hybride rechargeable (PHEV). RUCL53 reste Grand Caravan (marque Chrysler au Canada).
 - Doute à valider : la fiche 2027 de LBEL49 dit R/T 4 portes alors qu'EZ Order 2026 le nomme GT 4 portes.
 - Test : `test_ez_order_2026_all_brands`.
+
+## Lot 2 « base par concession » — 7 décembre 2026
+
+Décision de Daniel : une seule base (MongoDB), filtrée par concession. Le lot 1 fermait les fuites ; le lot 2 fait porter sa concession à chaque fiche. Aucune concession n'est nommée dans ce code.
+
+- **Étiquette** (`backend/services/dealer_stamp.py`) : `stamp(doc, user)` pose `dealer_slug` à la création d'un client (`/contacts`, `/contacts/bulk`, synchronisation eTradeValue), d'une soumission, d'une meilleure offre et d'un véhicule personnel (ajout à la main ou facture numérisée). Un compte sans concession n'étiquette rien ; le compte propriétaire sans concession compte pour la première de `CALCAUTO_ADMIN_DEALERS`.
+- **Vues d'équipe** : `/submissions/team` (directeur), « Mon équipe » d'eTradeValue (`etv_team.team_crm`) et les relances faites depuis eTradeValue (`etv_crm.act`) écartent une fiche étiquetée pour une autre concession, même si son vendeur est aujourd'hui dans celle-ci (`in_dealer`). Une ancienne fiche sans étiquette suit son vendeur, comme avant.
+- **Vues personnelles** : inchangées, par `owner_id`. Un compte appartient à une seule concession ; filtrer en plus par étiquette cacherait à quelqu'un ses propres clients si le nom de sa concession changeait.
+- **Transfert entre conseillers** (`etv_transfer`) : les fiches et les offres déplacées reçoivent la concession du transfert.
+- **Options de véhicule** (`vehicle_options`) : rangées par concession (`options_filter`, `options_scope`) et plus seulement par numéro de stock. Avant, deux concessions avec le même numéro de stock lisaient et effaçaient les options l'une de l'autre. Les options d'avant l'étiquette restent à l'inventaire commun. Supprimer une fiche personnelle n'efface plus les options de la fiche commune du même numéro. `/product-codes/{code}/financing` lit la session quand l'écran l'envoie (il l'envoie maintenant).
+- **Onglet Admin** (`routers/admin.py`) : la liste des comptes, bloquer, débloquer et les statistiques sont limités à la concession de l'admin (`admin_dealer`). Seul le propriétaire (`is_import_owner`) voit toutes les concessions. Un compte d'une autre concession répond 404.
+- **Frais par concession** (`backend/services/dealer_fees.py`, collection `dealer_settings`) : `GET /api/dealer/fees` donne les frais proposés au compte (dossier neuf, dossier occasion, RDPRM) ; `PUT /api/admin/dealer-fees/{concession}` les règle (un admin de concession : la sienne seulement ; le propriétaire : toutes). Sans réglage, les montants habituels (259,95 / 159,95 / 100) restent, donc rien ne change tant que personne n'en enregistre d'autres. L'écran (`frontend/utils/etvDossier.ts`, `applyDealerFees`) les lit à l'ouverture ; un montant entré à la main ou repris d'une soumission reste.
+- **Rattrapage** : `backend/scripts/backfill_dealer_slug.py` étiquette les fiches d'avant. Sans `--apply`, il compte seulement. **Pas encore lancé en production** : il écrit dans la base, il faut le oui de Daniel.
+- Tests : `backend/tests/test_lot2_base_par_concession.py` (11 cas, base simulée).
+
+Ce que le lot 2 ne fait pas : `inventory_overrides` reste par numéro de stock (il ne sert qu'à l'inventaire commun, qui disparaît au lot 3) ; aucun écran pour régler les frais (la route existe, l'écran reste à faire) ; les droits d'admin restent réservés aux concessions de `CALCAUTO_ADMIN_DEALERS` ; les programmes par marque sont le lot 4.
