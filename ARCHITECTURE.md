@@ -1027,3 +1027,19 @@ But : toutes les concessions lisent leur inventaire au même endroit, eTradeValu
 - Écran du calculateur (`frontend/app/(tabs)/index.tsx`) : envoie la session ; une concession dont les programmes ne sont pas encore importés lit « Les programmes Kia ne sont pas encore dans CalcAuto » (`frontend/utils/programBrands.ts`), ses usagés se calculent quand même.
 - Pour servir une autre marque : importer ses programmes avec `brand` = le nom de la marque. Les tableaux de location (SCI, TAQ) restent ceux de Stellantis ; ceux de Kia ou BMW restent à trouver.
 - Tests : `backend/tests/test_lot4_programmes_par_marque.py`, `frontend/tests/programBrands.test.ts`.
+
+## Entrée avec le compte eTradeValue sur l'écran de connexion (8 déc. 2026)
+
+CalcAuto est aussi servi sous `calcauto.etradevalue.ca` (même projet Vercel que
+`calcauto-final.vercel.app` ; CNAME `calcauto` et TXT `_vercel` chez Porkbun).
+
+Ouvert directement, en pleine page dans un navigateur, l'écran de connexion
+(`frontend/app/login.tsx`) offre d'abord « Entrer avec mon compte eTradeValue » :
+le même compte que le Bureau web et l'application. Le bouton mène au lien direct
+d'eTradeValue (`…/?tab=calculateur&ouvrir=1`, `frontend/utils/etvEntry.ts`) ; la
+personne s'y connecte au besoin et eTradeValue rouvre CalcAuto avec un billet signé
+(`/api/auth/etv-login`). CalcAuto ne reçoit jamais ce mot de passe.
+
+- Adresse d'eTradeValue : `EXPO_PUBLIC_ETV_APP_URL` (défaut `https://app.etradevalue.ca`).
+- Pas de bouton dans le cadre d'eTradeValue ni dans l'application : on y arrive déjà par billet.
+- La connexion par courriel (anciens comptes CalcAuto) et « S'inscrire » restent en dessous, inchangées.
