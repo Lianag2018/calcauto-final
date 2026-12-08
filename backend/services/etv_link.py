@@ -167,9 +167,15 @@ def can_edit_vehicle_identity(user: Dict[str, Any], admin_email: str = "") -> bo
 
 def sees_shared_inventory(user: Dict[str, Any]) -> bool:
     """Un compte sans concession (ancien compte, Démo) garde l'inventaire partagé ;
-    un compte d'une autre concession ne voit jamais l'inventaire de Kennebec."""
+    un compte d'une autre concession ne voit jamais l'inventaire de Kennebec.
+
+    7 déc. 2026 (lot 1) : un compte créé par l'inscription libre (`self_registered`) n'a pas
+    de concession non plus, et n'importe qui peut s'en créer un. Il ne voit donc pas
+    l'inventaire de Kennebec tant qu'il n'est pas relié à Kennebec par eTradeValue."""
     dealer = str(user.get("dealer_slug") or "").strip().lower()
-    return not dealer or dealer == SHARED_INVENTORY_DEALER
+    if dealer:
+        return dealer == SHARED_INVENTORY_DEALER
+    return not user.get("self_registered")
 
 
 def inventory_owners(user: Dict[str, Any], shared_owner: str) -> List[str]:

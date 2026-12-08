@@ -609,6 +609,14 @@ proportionnel au capital) ; le courriel refait le meme calcul avec `option1_taxe
 et, sans ces champs, reste comme avant. Le PDF joint reprend les deux pages de la feuille (page 2 :
 description du Window Sticker) grace a `jpegsToLetterPdf` ; depuis le 18 nov. il n'en joignait qu'une.
 
+### Inscription libre : pas d'inventaire de Kennebec (lot 1 « fuites », 7 déc. 2026)
+
+- Avant : `POST /api/auth/register` est ouvert à tous, le compte créé n'a pas de `dealer_slug`, et « pas de concession » valait Kennebec dans `services/etv_link.sees_shared_inventory`. N'importe qui voyait donc tout l'inventaire partagé de Kennebec et la liste DealerConnect (les coûtants restaient cachés).
+- Maintenant : l'inscription pose `self_registered: true` sur le compte. Un compte ainsi marqué et sans concession ne voit que ses propres véhicules. Relié à Kennebec par eTradeValue (`dealer_slug = kennebec`), il retrouve l'inventaire partagé.
+- Inchangé : les anciens comptes sans concession et le compte Démo gardent l'inventaire partagé (ils n'ont pas la marque). À revoir avec Daniel : la liste de ces anciens comptes.
+- Reste pour le lot 2 : les clients et soumissions portent seulement `owner_id` (pas de concession), les options sont rangées par numéro de stock seul, un admin de Kennebec est admin de tout, les frais de dossier sont ceux de Kennebec partout.
+- Test : `backend/tests/test_lot1_compte_sans_concession.py`.
+
 ### Flux de la liste DealerConnect vers les fiches d'inventaire
 
 Le site de la concession ne montre un vehicule qu'une fois mis en vente. DealerConnect
