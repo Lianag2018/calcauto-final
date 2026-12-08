@@ -999,3 +999,15 @@ Décision de Daniel : une seule base (MongoDB), filtrée par concession. Le lot 
 - Tests : `backend/tests/test_lot2_base_par_concession.py` (11 cas, base simulée).
 
 Ce que le lot 2 ne fait pas : `inventory_overrides` reste par numéro de stock (il ne sert qu'à l'inventaire commun, qui disparaît au lot 3) ; aucun écran pour régler les frais (la route existe, l'écran reste à faire) ; les droits d'admin restent réservés aux concessions de `CALCAUTO_ADMIN_DEALERS` ; les programmes par marque sont le lot 4.
+
+## Lot 3 « une seule source d'inventaire » — 7 décembre 2026
+
+But : toutes les concessions lisent leur inventaire au même endroit, eTradeValue, par la même route signée (`GET /api/calcauto/inventaire`). La première concession recevait le sien par une recopie à part : le serveur d'eTradeValue écrit directement dans la base de CalcAuto (collection `inventory`, propriétaire commun).
+
+- **Interrupteur** : variable `CALCAUTO_SHARED_INVENTORY_SOURCE` sur le service CalcAuto. Absente (défaut) : rien ne change, la recopie sert. À `etradevalue` : l'inventaire commun est lu dans eTradeValue. **Fermé en production tant que Daniel n'a pas dit oui.**
+- **Lecture** (`services/etv_inventory.py` : `shared_from_site`, `to_shared`, `last_known` ; `routers/inventory.py` : `_shared_site_rows`, `_swap_shared`, `_shared_one`, `_by_stock`) : les fiches lues gardent le propriétaire commun, donc les corrections de code (`inventory_overrides`), la liste DealerConnect, les coûtants et le jumelage des programmes marchent comme avant. Liste, fiche, statistiques, codes d'une ligne de programme, suggestions de code et correction d'une fiche passent tous par là.
+- **Garde-fous** : eTradeValue muet, réponse vide ou réponse d'une autre concession = la recopie reste affichée. Un compte d'une autre concession ne reçoit jamais l'inventaire commun. Un ancien compte non relié à eTradeValue ne peut pas signer d'appel : il suit la dernière lecture faite par un compte relié (gardée 10 minutes en mémoire), sinon la recopie.
+- **Vérifier avant d'ouvrir** : `GET /api/inventory/source/compare` (admin relié à la concession de l'inventaire commun) donne les écarts entre la recopie et eTradeValue : véhicules d'un seul côté, différences de prix, PDSF, année, type, code et NIV. Ne change rien.
+- **Reste à faire après l'ouverture** : arrêter la recopie dans eTradeValue (`server_inventaire.py`, étape « MongoDB CalcAuto ») seulement quand tous les comptes de la première concession sont reliés ; les photos ne sont pas dans la réponse (l'écran ne s'en sert pas).
+- À fusionner après la PR d'eTradeValue du même lot (sinon la route ne donne rien pour la première concession : la recopie reste, rien ne casse).
+- Tests : `backend/tests/test_lot3_inventaire_source_unique.py` (8 cas).

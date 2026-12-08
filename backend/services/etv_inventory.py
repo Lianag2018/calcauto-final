@@ -105,3 +105,78 @@ async def fetch(user: Dict[str, Any], get: Callable, base_url: str, now: Optiona
         return cached["payload"] if cached else {"dealer": dealer, "vehicles": [], "unavailable": True}
     _cache[dealer] = {"at": moment, "payload": payload}
     return payload
+
+
+# ---------- Lot 3 (7 déc. 2026) : la première concession par la même source ----------
+#
+# Son inventaire arrivait par une recopie à part (le serveur d'eTradeValue écrit directement
+# dans la base de CalcAuto, sous le propriétaire commun). Interrupteur ouvert, CalcAuto le lit
+# par la même route signée que les autres concessions. Les fiches gardent le propriétaire
+# commun : corrections de code, liste DealerConnect, coûtants et jumelage des programmes
+# marchent comme avant. Interrupteur fermé (défaut) : rien ne change.
+
+import os  # noqa: E402
+
+SWITCH = "CALCAUTO_SHARED_INVENTORY_SOURCE"
+
+
+def shared_from_site() -> bool:
+    """Vrai quand l'inventaire commun doit être lu dans eTradeValue plutôt que dans la recopie."""
+    return (os.environ.get(SWITCH) or "").strip().lower() == SOURCE
+
+
+def last_known(dealer: str) -> Optional[Dict[str, Any]]:
+    """Dernière réponse d'eTradeValue gardée pour cette concession (compte non relié, tâche sans session)."""
+    cached = _cache.get(str(dealer or "").strip().lower())
+    return cached["payload"] if cached else None
+
+
+def to_shared(payload: Dict[str, Any], shared_owner: str) -> List[Dict[str, Any]]:
+    """Fiches de l'inventaire commun, au même format que la recopie."""
+    synced = _parse(payload.get("updated_at"))
+    vehicles = []
+    for row in payload.get("vehicles") or []:
+        if not isinstance(row, dict) or not str(row.get("stock") or "").strip():
+            continue
+        price, pdsf = _number(row.get("price")), _number(row.get("pdsf"))
+        seen = _parse(row.get("last_seen")) or synced
+        vehicles.append({
+            "owner_id": shared_owner, "source": SOURCE,
+            "stock_no": str(row["stock"]).strip()[:40], "vin": str(row.get("vin") or "")[:17],
+            "brand": str(row.get("brand") or ""), "model": str(row.get("model") or ""),
+            "trim": str(row.get("trim") or ""), "body_style": str(row.get("body_style") or ""),
+            "model_code": str(row.get("model_code") or "").upper().strip() or None,
+            "year": _year(row.get("year")), "type": "neuf" if row.get("type") == "neuf" else "occasion",
+            "status": "disponible", "km": int(_number(row.get("km"))),
+            "asking_price": price, "msrp": pdsf or price, "pdsf": pdsf, "rabais": _number(row.get("rabais")),
+            "pdco": 0, "ep_cost": 0, "holdback": 0, "net_cost": 0, "sold_price": None, "color": "",
+            "source_url": str(row.get("url") or ""), "title_scraped": str(row.get("title") or ""),
+            "last_synced_at": seen.replace(tzinfo=None) if seen else None,
+        })
+    return vehicles
+
+
+COMPARED = ("type", "year", "asking_price", "pdsf", "model_code", "vin")
+MAX_DIFFS = 200
+
+
+def _same(field: str, a: Any, b: Any) -> bool:
+    if field in ("asking_price", "pdsf", "year"):
+        return round(_number(a)) == round(_number(b))
+    return str(a or "").strip().upper() == str(b or "").strip().upper()
+
+
+def compare(copy_rows: List[Dict[str, Any]], site_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Écarts entre la recopie et la lecture d'eTradeValue, à regarder AVANT d'ouvrir l'interrupteur."""
+    copy = {str(v.get("stock_no")): v for v in copy_rows if v.get("stock_no")}
+    site = {str(v.get("stock_no")): v for v in site_rows if v.get("stock_no")}
+    diffs = []
+    for stock in sorted(set(copy) & set(site)):
+        changed = {f: {"recopie": copy[stock].get(f), "etradevalue": site[stock].get(f)}
+                   for f in COMPARED if not _same(f, copy[stock].get(f), site[stock].get(f))}
+        if changed:
+            diffs.append({"stock_no": stock, "ecarts": changed})
+    return {"recopie": len(copy), "etradevalue": len(site), "identiques": len(set(copy) & set(site)) - len(diffs),
+            "seulement_recopie": sorted(set(copy) - set(site))[:MAX_DIFFS],
+            "seulement_etradevalue": sorted(set(site) - set(copy))[:MAX_DIFFS],
+            "ecarts": diffs[:MAX_DIFFS], "ecarts_total": len(diffs)}
