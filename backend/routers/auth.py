@@ -29,6 +29,9 @@ async def register_user(user_data: UserRegister):
     )
     
     user_dict = user.dict()
+    # 7 déc. 2026 (lot 1) : inscription libre = aucune concession prouvée. La marque sert à
+    # ne pas lui montrer l'inventaire partagé de Kennebec (services/etv_link.sees_shared_inventory).
+    user_dict["self_registered"] = True
     await db.users.insert_one(user_dict)
     
     # Generate token
