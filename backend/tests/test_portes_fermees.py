@@ -119,7 +119,25 @@ def test_claude_account_opens_only_with_the_exact_password():
 def test_nobody_can_sign_up_with_the_test_account_address():
     for address in ("claude@calcauto.ca", "Claude"):
         form = SimpleNamespace(name="x", email=address, password="y")
-        assert refused(auth.register_user(form)) == 400
+        assert refused(auth.register_user(form)) == 410
+
+
+# ── Inscription libre (fermée le 8 déc. 2026) ────────────────────────────────
+
+def test_free_sign_up_is_closed_for_everyone():
+    form = SimpleNamespace(name="Essai", email="essai@example.invalid", password="motdepasse-essai")
+    assert refused(auth.register_user(form)) == 410
+
+
+def test_the_app_no_longer_offers_sign_up():
+    root = os.path.join(BACKEND, "..", "frontend")
+    for folder in ("app", "contexts", "components", "utils", "hooks"):
+        for base, _, files in os.walk(os.path.join(root, folder)):
+            for name in files:
+                if name.endswith((".ts", ".tsx")):
+                    with open(os.path.join(base, name), encoding="utf-8") as f:
+                        text = f.read()
+                    assert "auth/register" not in text and "S'inscrire" not in text, name
 
 
 def test_a_squatted_test_account_loses_its_password_and_sessions():

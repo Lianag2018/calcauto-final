@@ -1,3 +1,4 @@
+import pytest
 """Lot 1 « fuites » (7 déc. 2026) : un compte créé par l'inscription libre ne voit pas
 l'inventaire partagé de Kennebec ; les anciens comptes et la Démo le gardent."""
 import asyncio
@@ -29,24 +30,14 @@ def test_anciens_comptes_et_demo_inchanges():
     assert not sees_shared_inventory({"id": "w", "dealer_slug": "weedon"})
 
 
-def test_l_inscription_pose_la_marque(monkeypatch):
+def test_l_inscription_libre_est_fermee():
+    # 8 déc. 2026 : plus d'inscription libre. Les comptes déjà marqués `self_registered`
+    # restent sans inventaire partagé (test ci-dessus).
     import routers.auth as auth
-
-    class Coll:
-        def __init__(self):
-            self.docs = []
-
-        async def find_one(self, _q):
-            return None
-
-        async def insert_one(self, doc):
-            self.docs.append(doc)
-
-    class Db:
-        users, tokens = Coll(), Coll()
-
-    monkeypatch.setattr(auth, "db", Db)
+    from fastapi import HTTPException
     data = auth.UserRegister(name="Essai", email="essai-lot1@example.invalid", password="motdepasse-essai")
-    result = asyncio.run(auth.register_user(data))
-    assert result["success"] and Db.users.docs[0]["self_registered"] is True
-    assert not sees_shared_inventory(Db.users.docs[0])
+    with pytest.raises(HTTPException) as refus:
+        asyncio.run(auth.register_user(data))
+    assert refus.value.status_code == 410
+    assert not sees_shared_inventory({"id": "x", "self_registered": True})
+
