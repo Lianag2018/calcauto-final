@@ -12,9 +12,10 @@ import base64
 import hashlib
 import time
 import tempfile
-from database import db, OPENAI_API_KEY, ROOT_DIR, logger
+from database import db, OPENAI_API_KEY, ROOT_DIR, ADMIN_EMAIL, logger
 from models import InventoryVehicle, InvoiceScanRequest, ExcelExportRequest
 from dependencies import get_current_user
+from services.dealer_stamp import options_filter, options_scope, stamp
 from services.window_sticker import fetch_window_sticker, save_window_sticker_to_db
 
 # OCR imports
@@ -1906,19 +1907,20 @@ async def scan_and_save_invoice(request: InvoiceScanRequest, authorization: Opti
         action = "mis à jour"
     else:
         # Insert new
-        await db.inventory.insert_one(vehicle_doc)
+        await db.inventory.insert_one(stamp(vehicle_doc, user, ADMIN_EMAIL))
         action = "ajouté"
     
     # Save options if present
     options = vehicle_data.get("options", [])
     if options:
         # Delete existing options
-        await db.vehicle_options.delete_many({"stock_no": stock_no})
+        await db.vehicle_options.delete_many(options_filter(user, stock_no))
         # Insert new options
         for idx, opt in enumerate(options):
             await db.vehicle_options.insert_one({
                 "id": str(uuid.uuid4()),
                 "stock_no": stock_no,
+                "dealer_slug": options_scope(user),
                 # PATCH: Support "product_code" et "code" pour compatibilité
                 "product_code": opt.get("product_code", opt.get("code", "")),
                 "order": idx,

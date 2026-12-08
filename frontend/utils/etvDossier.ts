@@ -95,8 +95,33 @@ export const tradeDetail = (dossier: Dossier): string => {
   return [vehicle, km].filter(Boolean).join(' · ');
 };
 
-/** Frais de dossier proposés : 159,95 $ pour l'occasion, 259,95 $ pour le neuf. */
-export const DOSSIER_FEE = { neuf: '259.95', usage: '159.95' } as const;
+/** Frais de dossier proposés. Montants habituels au départ ; ceux de la concession du
+ *  compte les remplacent dès qu'ils sont lus (`applyDealerFees`, lot 2). */
+export const DOSSIER_FEE: { neuf: string; usage: string } = { neuf: '259.95', usage: '159.95' };
+export const RDPRM_FEE = { value: '100' };
+
+const feeText = (value: unknown, fallback: string): string => {
+  const n = typeof value === 'number' ? value : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 5000 ? String(Math.round(n * 100) / 100) : fallback;
+};
+
+/** Pose les frais de la concession. Retourne les montants proposés AVANT, pour qu'un champ
+ *  encore au montant proposé suive, et qu'un montant entré à la main reste. */
+export const applyDealerFees = (fees: any): { neuf: string; usage: string; rdprm: string } => {
+  const before = { neuf: DOSSIER_FEE.neuf, usage: DOSSIER_FEE.usage, rdprm: RDPRM_FEE.value };
+  if (fees && typeof fees === 'object') {
+    DOSSIER_FEE.neuf = feeText(fees.dossier_neuf, before.neuf);
+    DOSSIER_FEE.usage = feeText(fees.dossier_usage, before.usage);
+    RDPRM_FEE.value = feeText(fees.rdprm, before.rdprm);
+  }
+  return before;
+};
+
+/** Montant d'un champ après la lecture des frais de la concession. */
+export const feeAfterDealer = (current: string, before: string[], proposed: string): string => {
+  const value = (current || '').trim();
+  return value === '' || before.includes(value) ? proposed : current;
+};
 export const WINDSHIELD_FEE = '65';
 
 /** Au changement neuf/occasion : le montant proposé suit, un montant entré à la main reste. */

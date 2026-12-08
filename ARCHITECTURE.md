@@ -609,6 +609,14 @@ proportionnel au capital) ; le courriel refait le meme calcul avec `option1_taxe
 et, sans ces champs, reste comme avant. Le PDF joint reprend les deux pages de la feuille (page 2 :
 description du Window Sticker) grace a `jpegsToLetterPdf` ; depuis le 18 nov. il n'en joignait qu'une.
 
+### Inscription libre : pas d'inventaire de Kennebec (lot 1 « fuites », 7 déc. 2026)
+
+- Avant : `POST /api/auth/register` est ouvert à tous, le compte créé n'a pas de `dealer_slug`, et « pas de concession » valait Kennebec dans `services/etv_link.sees_shared_inventory`. N'importe qui voyait donc tout l'inventaire partagé de Kennebec et la liste DealerConnect (les coûtants restaient cachés).
+- Maintenant : l'inscription pose `self_registered: true` sur le compte. Un compte ainsi marqué et sans concession ne voit que ses propres véhicules. Relié à Kennebec par eTradeValue (`dealer_slug = kennebec`), il retrouve l'inventaire partagé.
+- Inchangé : les anciens comptes sans concession et le compte Démo gardent l'inventaire partagé (ils n'ont pas la marque). À revoir avec Daniel : la liste de ces anciens comptes.
+- Reste pour le lot 2 : les clients et soumissions portent seulement `owner_id` (pas de concession), les options sont rangées par numéro de stock seul, un admin de Kennebec est admin de tout, les frais de dossier sont ceux de Kennebec partout.
+- Test : `backend/tests/test_lot1_compte_sans_concession.py`.
+
 ### Flux de la liste DealerConnect vers les fiches d'inventaire
 
 Le site de la concession ne montre un vehicule qu'une fois mis en vente. DealerConnect
@@ -975,3 +983,19 @@ marque hors Stellantis (Kia…) : usagés seulement, puisque les programmes neuf
 - `GET /api/inventory/source` : d'où vient la liste, date de la dernière lecture du site, `stale` après 36 h.
   L'écran Inventaire (`utils/inventorySource.ts`) garde la liste affichée et avertit « pas à jour ».
 - Les statistiques du haut (`/inventory/stats/summary`) ne comptent encore que les fiches de Mongo.
+
+## Lot 2 « base par concession » — 7 décembre 2026
+
+Décision de Daniel : une seule base (MongoDB), filtrée par concession. Le lot 1 fermait les fuites ; le lot 2 fait porter sa concession à chaque fiche. Aucune concession n'est nommée dans ce code.
+
+- **Étiquette** (`backend/services/dealer_stamp.py`) : `stamp(doc, user)` pose `dealer_slug` à la création d'un client (`/contacts`, `/contacts/bulk`, synchronisation eTradeValue), d'une soumission, d'une meilleure offre et d'un véhicule personnel (ajout à la main ou facture numérisée). Un compte sans concession n'étiquette rien ; le compte propriétaire sans concession compte pour la première de `CALCAUTO_ADMIN_DEALERS`.
+- **Vues d'équipe** : `/submissions/team` (directeur), « Mon équipe » d'eTradeValue (`etv_team.team_crm`) et les relances faites depuis eTradeValue (`etv_crm.act`) écartent une fiche étiquetée pour une autre concession, même si son vendeur est aujourd'hui dans celle-ci (`in_dealer`). Une ancienne fiche sans étiquette suit son vendeur, comme avant.
+- **Vues personnelles** : inchangées, par `owner_id`. Un compte appartient à une seule concession ; filtrer en plus par étiquette cacherait à quelqu'un ses propres clients si le nom de sa concession changeait.
+- **Transfert entre conseillers** (`etv_transfer`) : les fiches et les offres déplacées reçoivent la concession du transfert.
+- **Options de véhicule** (`vehicle_options`) : rangées par concession (`options_filter`, `options_scope`) et plus seulement par numéro de stock. Avant, deux concessions avec le même numéro de stock lisaient et effaçaient les options l'une de l'autre. Les options d'avant l'étiquette restent à l'inventaire commun. Supprimer une fiche personnelle n'efface plus les options de la fiche commune du même numéro. `/product-codes/{code}/financing` lit la session quand l'écran l'envoie (il l'envoie maintenant).
+- **Onglet Admin** (`routers/admin.py`) : la liste des comptes, bloquer, débloquer et les statistiques sont limités à la concession de l'admin (`admin_dealer`). Seul le propriétaire (`is_import_owner`) voit toutes les concessions. Un compte d'une autre concession répond 404.
+- **Frais par concession** (`backend/services/dealer_fees.py`, collection `dealer_settings`) : `GET /api/dealer/fees` donne les frais proposés au compte (dossier neuf, dossier occasion, RDPRM) ; `PUT /api/admin/dealer-fees/{concession}` les règle (un admin de concession : la sienne seulement ; le propriétaire : toutes). Sans réglage, les montants habituels (259,95 / 159,95 / 100) restent, donc rien ne change tant que personne n'en enregistre d'autres. L'écran (`frontend/utils/etvDossier.ts`, `applyDealerFees`) les lit à l'ouverture ; un montant entré à la main ou repris d'une soumission reste.
+- **Rattrapage** : `backend/scripts/backfill_dealer_slug.py` étiquette les fiches d'avant. Sans `--apply`, il compte seulement. **Pas encore lancé en production** : il écrit dans la base, il faut le oui de Daniel.
+- Tests : `backend/tests/test_lot2_base_par_concession.py` (11 cas, base simulée).
+
+Ce que le lot 2 ne fait pas : `inventory_overrides` reste par numéro de stock (il ne sert qu'à l'inventaire commun, qui disparaît au lot 3) ; aucun écran pour régler les frais (la route existe, l'écran reste à faire) ; les droits d'admin restent réservés aux concessions de `CALCAUTO_ADMIN_DEALERS` ; les programmes par marque sont le lot 4.
