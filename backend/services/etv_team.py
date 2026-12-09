@@ -17,6 +17,7 @@ import os
 import re
 import time
 
+from services.dealer_stamp import in_dealer, owner_dealer
 from services.etv_link import DEMO_EMAIL, LinkError, link_secret, sign
 
 SKEW_SECONDS = 300
@@ -62,14 +63,6 @@ def _number(value):
     return n if n == n else None  # NaN exclu
 
 
-def owner_dealer() -> str:
-    """Concession du propriétaire de CalcAuto : la première de CALCAUTO_ADMIN_DEALERS."""
-    for d in (os.environ.get("CALCAUTO_ADMIN_DEALERS") or "kennebec").split(","):
-        if d.strip():
-            return d.strip().lower()
-    return ""
-
-
 async def _sellers(db, dealer, admin_email):
     users = await db.users.find({"dealer_slug": dealer}).to_list(None)
     owner = None
@@ -92,9 +85,10 @@ async def _sellers(db, dealer, admin_email):
     return out
 
 
-async def _newest(collection, owner_ids, date_field):
+async def _newest(collection, owner_ids, date_field, dealer):
     rows = await collection.find({"owner_id": {"$in": owner_ids}}).to_list(None)
-    rows = [r for r in rows if r.get("owner_id") in owner_ids]  # ceinture et bretelles
+    # Ceinture et bretelles ; et une fiche étiquetée pour une autre concession reste chez elle.
+    rows = [r for r in rows if r.get("owner_id") in owner_ids and in_dealer(r, dealer)]
     rows.sort(key=lambda r: _iso(r.get(date_field)) or "", reverse=True)
     return rows[:MAX_ROWS], len(rows) > MAX_ROWS
 
@@ -113,8 +107,8 @@ async def team_crm(db, dealer, admin_email="") -> dict:
     ids = list(sellers)
     if not ids:
         return {"dealer": dealer, "sellers": [], "submissions": [], "contacts": [], "truncated": False}
-    subs, cut_s = await _newest(db.submissions, ids, "submission_date")
-    contacts, cut_c = await _newest(db.contacts, ids, "created_at")
+    subs, cut_s = await _newest(db.submissions, ids, "submission_date", dealer)
+    contacts, cut_c = await _newest(db.contacts, ids, "created_at", dealer)
 
     def seller(row):
         s = sellers[row["owner_id"]]

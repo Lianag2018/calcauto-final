@@ -15,18 +15,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../contexts/AuthContext';
 import { LogoOpening } from '../components/LogoOpening';
+import { etvEntryUrl, showEtvEntry } from '../utils/etvEntry';
 
 export default function LoginScreen() {
   const { width: windowWidth } = useWindowDimensions();
-  const { login, register } = useAuth();
-  const [isLogin, setIsLogin] = useState(true);
-  const [name, setName] = useState('');
+  const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  // Pleine page dans un navigateur : on offre d'abord le compte eTradeValue.
+  const etvEntry = Platform.OS === 'web' && typeof window !== 'undefined' && showEtvEntry(window);
+  const openEtradeValue = () => { window.location.href = etvEntryUrl(process.env.EXPO_PUBLIC_ETV_APP_URL); };
 
   const handleSubmit = async () => {
     setError('');
@@ -36,30 +37,10 @@ export default function LoginScreen() {
       return;
     }
 
-    if (!isLogin) {
-      if (!name.trim()) {
-        setError('Veuillez entrer votre nom');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError('Les mots de passe ne correspondent pas');
-        return;
-      }
-      if (password.length < 6) {
-        setError('Le mot de passe doit contenir au moins 6 caractères');
-        return;
-      }
-    }
-
     setLoading(true);
 
     try {
-      let result;
-      if (isLogin) {
-        result = await login(email, password);
-      } else {
-        result = await register(name, email, password);
-      }
+      const result = await login(email, password);
 
       if (!result.success) {
         setError(result.error || 'Une erreur est survenue');
@@ -69,15 +50,6 @@ export default function LoginScreen() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const switchMode = () => {
-    setIsLogin(!isLogin);
-    setError('');
-    setName('');
-    setEmail('');
-    setPassword('');
-    setConfirmPassword('');
   };
 
   return (
@@ -99,10 +71,10 @@ export default function LoginScreen() {
             </Text>
             <Text style={styles.logoSubText}>par eTradeValue</Text>
             <Text style={styles.subtitle}>
-              {isLogin ? 'Connexion' : 'Créer un compte'}
+              Connexion
             </Text>
             <Text style={styles.description}>
-              {isLogin ? 'Connectez-vous pour accéder à vos données' : 'Créez votre compte pour commencer'}
+              Connectez-vous pour accéder à vos données
             </Text>
           </View>
 
@@ -113,21 +85,19 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <View style={styles.form}>
-            {!isLogin && (
-              <View style={styles.inputContainer}>
-                <Ionicons name="person-outline" size={20} color="#9aa3b1" style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Nom complet"
-                  placeholderTextColor="#8a93a1"
-                  value={name}
-                  onChangeText={setName}
-                  autoCapitalize="words"
-                />
-              </View>
-            )}
+          {etvEntry ? (
+            <View style={styles.etvEntry}>
+              <TouchableOpacity style={styles.submitButton} onPress={openEtradeValue} testID="etv-entry">
+                <Text style={styles.submitButtonText}>Entrer avec mon compte eTradeValue</Text>
+              </TouchableOpacity>
+              <Text style={styles.etvEntryHint}>
+                Le même compte que le Bureau web et l'application eTradeValue.
+              </Text>
+              <Text style={styles.etvEntryOr}>ou avec un compte CalcAuto par courriel</Text>
+            </View>
+          ) : null}
 
+          <View style={styles.form}>
             <View style={styles.inputContainer}>
               <Ionicons name="mail-outline" size={20} color="#9aa3b1" style={styles.inputIcon} />
               <TextInput
@@ -157,45 +127,21 @@ export default function LoginScreen() {
               </TouchableOpacity>
             </View>
 
-            {!isLogin && (
-              <View style={styles.inputContainer}>
-                <Ionicons name="lock-closed-outline" size={20} color="#9aa3b1" style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Confirmer le mot de passe"
-                  placeholderTextColor="#8a93a1"
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  secureTextEntry={!showPassword}
-                />
-              </View>
-            )}
-
             <TouchableOpacity 
-              style={[styles.submitButton, loading && styles.submitButtonDisabled]}
+              style={[etvEntry ? styles.secondaryButton : styles.submitButton, loading && styles.submitButtonDisabled]}
               onPress={handleSubmit}
               disabled={loading}
             >
               {loading ? (
                 <ActivityIndicator color="#07090e" />
               ) : (
-                <Text style={styles.submitButtonText}>
-                  {isLogin ? 'Se connecter' : "S'inscrire"}
+                <Text style={etvEntry ? styles.secondaryButtonText : styles.submitButtonText}>
+                  Se connecter
                 </Text>
               )}
             </TouchableOpacity>
           </View>
 
-          <View style={styles.switchContainer}>
-            <Text style={styles.switchText}>
-              {isLogin ? "Pas encore de compte ?" : "Déjà un compte ?"}
-            </Text>
-            <TouchableOpacity onPress={switchMode}>
-              <Text style={styles.switchLink}>
-                {isLogin ? "S'inscrire" : "Se connecter"}
-              </Text>
-            </TouchableOpacity>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -294,27 +240,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 8,
   },
+  secondaryButton: {
+    borderWidth: 1,
+    borderColor: '#e6c65a',
+    borderRadius: 12,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  secondaryButtonText: {
+    color: '#e6c65a',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  etvEntry: {
+    marginBottom: 20,
+  },
+  etvEntryHint: {
+    color: '#9aa3b1',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 10,
+  },
+  etvEntryOr: {
+    color: '#9aa3b1',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 24,
+  },
   submitButtonDisabled: {
     opacity: 0.7,
   },
   submitButtonText: {
     color: '#07090e',
     fontSize: 18,
-    fontWeight: '600',
-  },
-  switchContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-  },
-  switchText: {
-    color: '#9aa3b1',
-    fontSize: 14,
-  },
-  switchLink: {
-    color: '#e6c65a',
-    fontSize: 14,
     fontWeight: '600',
   },
 });

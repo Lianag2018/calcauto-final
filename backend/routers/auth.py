@@ -3,51 +3,18 @@ from typing import Optional
 from datetime import datetime
 from database import db, ADMIN_EMAIL
 from services.etv_link import is_import_owner
-from models import UserRegister, UserLogin, User
+from models import UserRegister, UserLogin
 from dependencies import hash_password, generate_token, get_current_user
 from services import test_account
 
 router = APIRouter()
 
 @router.post("/auth/register")
-async def register_user(user_data: UserRegister):
-    """Register a new user"""
-    # L'adresse du compte d'essai est réservée : personne ne peut s'y inscrire.
-    reserved = user_data.email.strip().lower()
-    if test_account.is_test_login(user_data.email) or reserved == ADMIN_EMAIL or reserved.endswith(".etradevalue"):
-        raise HTTPException(status_code=400, detail="Cet email est déjà utilisé")
-    # Check if email already exists
-    existing_user = await db.users.find_one({"email": user_data.email.lower()})
-    if existing_user:
-        raise HTTPException(status_code=400, detail="Cet email est déjà utilisé")
-    
-    # Create user
-    user = User(
-        name=user_data.name,
-        email=user_data.email.lower(),
-        password_hash=hash_password(user_data.password)
-    )
-    
-    user_dict = user.dict()
-    await db.users.insert_one(user_dict)
-    
-    # Generate token
-    token = generate_token()
-    await db.tokens.insert_one({
-        "user_id": user.id,
-        "token": token,
-        "created_at": datetime.utcnow()
-    })
-    
-    return {
-        "success": True,
-        "user": {
-            "id": user.id,
-            "name": user.name,
-            "email": user.email
-        },
-        "token": token
-    }
+async def register_user(user_data: UserRegister = None):
+    """Fermée le 8 déc. 2026 : plus aucune inscription libre. Un compte CalcAuto vient d'un
+    conseiller ou d'une concession d'eTradeValue (`/api/auth/etv-login`) ; les comptes du
+    personnel y sont créés par la concession."""
+    raise HTTPException(status_code=410, detail="L'inscription est fermée. Entrez avec votre compte eTradeValue.")
 
 @router.post("/auth/login")
 async def login_user(credentials: UserLogin):

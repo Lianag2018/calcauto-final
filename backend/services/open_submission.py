@@ -5,6 +5,7 @@ concession ouvre aussi ceux de son équipe, jamais ceux d'une autre concession.
 """
 from typing import Any, Dict, Optional
 
+from services.dealer_stamp import in_dealer
 from services.team_report import can_see_team
 
 
@@ -31,4 +32,6 @@ async def find_openable(db, user: Dict[str, Any], submission_id: str) -> Optiona
     dealer = str(user.get("dealer_slug") or "").strip()
     if not owner or str(owner.get("dealer_slug") or "").strip() != dealer:
         return None  # rien d'une concession ne part à une autre
+    if not in_dealer(sub, dealer):
+        return None  # fiche étiquetée pour une autre concession (lot 2), même si son vendeur a changé d'équipe
     return _plain(sub)

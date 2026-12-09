@@ -14,7 +14,7 @@ export async function fetchDealerBranding(slug?: string | null): Promise<DealerB
   if (!key) return null;
   if (key in cache) return cache[key];
   try {
-    const res = await fetch(`${ETV_API}/api/public/dealers/resolve?dealer=${encodeURIComponent(key)}`);
+    const res = await fetch(`${ETV_API}/api/public/dealers/resolve?slug=${encodeURIComponent(key)}`);
     if (!res.ok) return null;
     const body = await res.json();
     const d = body?.dealer || body;

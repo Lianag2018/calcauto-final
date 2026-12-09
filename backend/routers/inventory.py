@@ -9,7 +9,7 @@ from models import (
     InventoryVehicle, InventoryCreate, InventoryUpdate,
     VehicleOption, ProductCode
 )
-from dependencies import get_current_user, require_admin, ADMIN_EMAIL
+from dependencies import get_current_user, get_optional_user, require_admin, ADMIN_EMAIL
 from services.window_sticker import fetch_window_sticker, save_window_sticker_to_db
 from routers.invoice import get_full_vehicle_info, _CODE_PROGRAM_MAPPING
 from product_code_lookup import codes_for_year, dated_identity, lookup_product_code
@@ -19,7 +19,9 @@ from services.model_code_suggest import (
 import httpx
 from services import invoice_costs
 from services.shared_inventory import SHARED_OWNER, calc_price, drop_stale_shared
-from services.etv_link import can_edit_vehicle_identity, inventory_owners, sees_shared_inventory
+from services.etv_link import SHARED_INVENTORY_DEALER, can_edit_vehicle_identity, inventory_owners, sees_shared_inventory
+from services import etv_inventory
+from services.dealer_stamp import options_filter, options_scope, stamp
 
 router = APIRouter()
 
@@ -58,7 +60,60 @@ async def _apply_overrides(vehicles: List[Dict[str, Any]]) -> None:
                     vehicle["trim_manual"] = True  # correction faite à la main : elle prime
 
 
-async def _on_site_only(vehicles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+async def _shared_site_rows(user: Optional[Dict[str, Any]]) -> Optional[List[Dict[str, Any]]]:
+    """Lot 3 : fiches de l'inventaire commun lues dans eTradeValue. None = on garde la recopie
+    (interrupteur fermé, compte d'une autre concession, eTradeValue muet ou réponse vide)."""
+    if not etv_inventory.shared_from_site() or (user is not None and not sees_shared_inventory(user)):
+        return None
+    payload = None
+    if user and str(user.get("dealer_slug") or "").strip():
+        payload = await _site_payload(user)
+    if not payload or payload.get("unavailable"):
+        # Ancien compte non relié, ou tâche sans session : la dernière lecture connue.
+        payload = etv_inventory.last_known(SHARED_INVENTORY_DEALER)
+    if not payload or payload.get("unavailable") or str(payload.get("dealer") or "").lower() != SHARED_INVENTORY_DEALER:
+        return None
+    return etv_inventory.to_shared(payload, SHARED_OWNER) or None  # un inventaire vide n'efface rien
+
+
+async def _swap_shared(vehicles: List[Dict[str, Any]], user: Optional[Dict[str, Any]], keep=None):
+    """Remplace les fiches communes de la recopie par celles d'eTradeValue. Retourne
+    (liste, remplacé ?) ; `keep` applique aux fiches lues le même tri que la requête."""
+    try:
+        rows = await _shared_site_rows(user)
+    except Exception as e:  # jamais bloquant : la recopie reste
+        logger.warning(f"Inventaire commun par eTradeValue indisponible: {e}")
+        rows = None
+    if rows is None:
+        return vehicles, False
+    rows = [r for r in rows if keep is None or keep(r)]
+    merged = [v for v in vehicles if v.get("owner_id") != SHARED_OWNER] + rows
+    return sorted(merged, key=lambda v: str(v.get("stock_no") or "")), True
+
+
+async def _shared_one(user: Dict[str, Any], stock_no: str) -> Optional[Dict[str, Any]]:
+    """La fiche commune de ce numéro : dans eTradeValue si l'interrupteur est ouvert, sinon la recopie."""
+    if not sees_shared_inventory(user):
+        return None
+    rows, swapped = await _swap_shared([], user, lambda r: r.get("stock_no") == stock_no)
+    if swapped:
+        return rows[0] if rows else None
+    return await db.inventory.find_one({"stock_no": stock_no, "owner_id": SHARED_OWNER}, {"_id": 0})
+
+
+async def _by_stock(user: Dict[str, Any], stock_no: str) -> List[Dict[str, Any]]:
+    """Fiches de ce numéro que le compte voit (la sienne et la commune)."""
+    found = await db.inventory.find({"stock_no": stock_no, "owner_id": _owners(user)}, {"_id": 0}).to_list(10)
+    found, _ = await _swap_shared(found, user, lambda r: r.get("stock_no") == stock_no)
+    return found
+
+
+async def _on_site_only(vehicles: List[Dict[str, Any]], user: Optional[Dict[str, Any]] = None,
+                        keep=None) -> List[Dict[str, Any]]:
+    if user is not None:
+        vehicles, swapped = await _swap_shared(vehicles, user, keep)
+        if swapped:
+            return vehicles  # eTradeValue ne donne que les véhicules encore sur le site
     latest = await db.inventory.find_one(
         {"owner_id": SHARED_OWNER, "last_synced_at": {"$type": "date"}},
         {"_id": 0, "last_synced_at": 1}, sort=[("last_synced_at", -1)])
@@ -97,12 +152,34 @@ async def _add_dealerconnect(vehicles: List[Dict[str, Any]], user: Dict[str, Any
     # Tout NIV déjà passé à l'inventaire, même sorti du site : un véhicule vendu ne revient pas.
     known = [v.get("vin") async for v in db.inventory.find(
         {"owner_id": {"$in": [SHARED_OWNER, user["id"]]}, "vin": {"$nin": [None, ""]}}, {"_id": 0, "vin": 1})]
+    known += [v.get("vin") for v in vehicles if v.get("vin")]  # fiches lues ailleurs que dans la base (lot 3)
     new_cards = dc.cards(rows, known, SHARED_OWNER, await _reference_codes())
     if year:
         new_cards = [c for c in new_cards if c.get("year") == year]
     if brand:
         new_cards = [c for c in new_cards if brand.lower() in str(c.get("brand") or "").lower()]
     vehicles.extend(new_cards)
+
+
+async def _site_payload(user: Dict[str, Any]) -> Dict[str, Any]:
+    from routers.etv import _etv_api_url
+    async with httpx.AsyncClient(timeout=20) as client:
+        return await etv_inventory.fetch(user, client.get, _etv_api_url())
+
+
+async def _add_site_inventory(vehicles: List[Dict[str, Any]], user: Dict[str, Any], type: Optional[str],
+                              status: Optional[str], year: Optional[int], brand: Optional[str]) -> None:
+    """Autre concession que Kennebec : son inventaire du site, lu dans eTradeValue (7 déc.).
+    Une fiche entrée ici à la main ou par facture garde la priorité sur le même numéro de stock."""
+    if not etv_inventory.reads_site_inventory(user) or (status and status != "disponible"):
+        return
+    known = {v.get("stock_no") for v in vehicles}
+    for vehicle in etv_inventory.to_vehicles(await _site_payload(user), str(user.get("dealer_slug")).lower()):
+        if vehicle["stock_no"] in known or (type and vehicle["type"] != type) or (year and vehicle["year"] != year):
+            continue
+        if brand and brand.lower() not in vehicle["brand"].lower():
+            continue
+        vehicles.append(vehicle)
 
 
 # ============ Association véhicule -> ligne de programme ============
@@ -117,11 +194,13 @@ async def _latest_programs() -> List[Dict[str, Any]]:
     return await db.programs.find(query, {"_id": 0}).to_list(2000)
 
 
-async def _options_by_stock(stock_numbers: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+async def _options_by_stock(stock_numbers: List[str], user: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """Options des véhicules, pour la concession de ce compte seulement (lot 2) : deux
+    concessions peuvent avoir le même numéro de stock."""
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     if not stock_numbers:
         return grouped
-    cursor = db.vehicle_options.find({"stock_no": {"$in": stock_numbers}}, {"_id": 0}).sort("order", 1)
+    cursor = db.vehicle_options.find(options_filter(user, list(stock_numbers)), {"_id": 0}).sort("order", 1)
     async for option in cursor:
         grouped.setdefault(option.get("stock_no"), []).append(option)
     return grouped
@@ -207,26 +286,27 @@ def _match_summary(result: Dict[str, Any], programs: List[Dict[str, Any]]) -> Di
     }
 
 
-async def _attach_program_matches(vehicles: List[Dict[str, Any]]) -> None:
+async def _attach_program_matches(vehicles: List[Dict[str, Any]], user: Optional[Dict[str, Any]]) -> None:
     """Ajoute à chaque véhicule la ligne de programme qui s'applique à lui,
     en respectant les codes de produit et les exclusions de la ligne."""
     programs = await _latest_programs()
     if not programs or not vehicles:
         return
-    options = await _options_by_stock([v.get("stock_no") for v in vehicles if v.get("stock_no")])
+    options = await _options_by_stock([v.get("stock_no") for v in vehicles if v.get("stock_no")], user)
     for vehicle in vehicles:
         described = _vehicle_for_matching(vehicle, options.get(vehicle.get("stock_no"), []))
         vehicle["program_match"] = _match_summary(match_program(described, programs), programs)
 
 
-async def _save_options(stock_no: str, options: List[Dict[str, Any]]) -> None:
+async def _save_options(stock_no: str, options: List[Dict[str, Any]], user: Dict[str, Any]) -> None:
     if not options:
         return
-    await db.vehicle_options.delete_many({"stock_no": stock_no})
+    await db.vehicle_options.delete_many(options_filter(user, stock_no))
     for index, option in enumerate(options):
         await db.vehicle_options.insert_one({
             "id": str(uuid.uuid4()),
             "stock_no": stock_no,
+            "dealer_slug": options_scope(user),
             "product_code": str(option.get("product_code", option.get("code", "")) or ""),
             "order": index,
             "description": str(option.get("description", "") or ""),
@@ -283,46 +363,93 @@ async def get_inventory(
     vehicles = []
     async for vehicle in db.inventory.find(query, {"_id": 0}).sort("stock_no", 1):
         vehicles.append(vehicle)
-    vehicles = _dedupe_by_stock(await _on_site_only(vehicles), user["id"])
+    def wanted(row: Dict[str, Any]) -> bool:
+        return ((not type or row.get("type") == type) and (not status or row.get("status") == status)
+                and (not year or row.get("year") == year)
+                and (not brand or brand.lower() in str(row.get("brand") or "").lower()))
+
+    vehicles = _dedupe_by_stock(await _on_site_only(vehicles, user, wanted), user["id"])
     await _apply_overrides(vehicles)
     try:
         await _add_dealerconnect(vehicles, user, type, status, year, brand)
     except Exception as e:
         logger.warning(f"Liste DealerConnect indisponible: {e}")
+    try:
+        await _add_site_inventory(vehicles, user, type, status, year, brand)
+    except Exception as e:
+        logger.warning(f"Inventaire du site de la concession indisponible: {e}")
     await invoice_costs.attach(vehicles, user)
     for vehicle in vehicles:
         vehicle["shared"] = vehicle.get("owner_id") == SHARED_OWNER
+        if vehicle["shared"]:
+            vehicle["source_label"] = "Inventaire Kennebec"
         if not vehicle.get("trim"):
             vehicle["trim"] = _title_trim(vehicle)
         vehicle.update(calc_price(vehicle))
 
     try:
-        await _attach_program_matches(vehicles)
+        await _attach_program_matches(vehicles, user)
     except Exception as e:
         logger.warning(f"Association inventaire -> programme impossible: {e}")
 
     return vehicles
+
+@router.get("/inventory/source")
+async def get_inventory_source(authorization: Optional[str] = Header(None)):
+    """D'où vient l'inventaire affiché : la copie de Kennebec, ou le site de la concession du compte
+    (avec la date de la dernière lecture, pour avertir quand il n'est pas à jour)."""
+    user = await get_current_user(authorization)
+    if not etv_inventory.reads_site_inventory(user):
+        shared = await _shared_site_rows(user)
+        if shared is not None:  # lot 3 : l'inventaire commun vient lui aussi d'eTradeValue
+            payload = etv_inventory.last_known(SHARED_INVENTORY_DEALER) or {}
+            return etv_inventory.summary(payload, len(shared))
+        return {"source": "calcauto", "available": True}
+    payload = await _site_payload(user)
+    if payload.get("unavailable"):
+        return {"source": etv_inventory.SOURCE, "available": False, "dealer": payload.get("dealer") or ""}
+    dealer = str(user.get("dealer_slug")).lower()
+    return etv_inventory.summary(payload, len(etv_inventory.to_vehicles(payload, dealer)))
+
+
+@router.get("/inventory/source/compare")
+async def compare_inventory_sources(authorization: Optional[str] = Header(None)):
+    """Admin : écarts entre la recopie de l'inventaire commun et sa lecture dans eTradeValue.
+    Ne change rien ; sert à vérifier AVANT d'ouvrir l'interrupteur du lot 3."""
+    user = await require_admin(authorization)
+    if not sees_shared_inventory(user) or not str(user.get("dealer_slug") or "").strip():
+        raise HTTPException(status_code=403, detail="Réservé à un admin relié à la concession de l'inventaire commun")
+    payload = await _site_payload(user)
+    if payload.get("unavailable") or str(payload.get("dealer") or "").lower() != SHARED_INVENTORY_DEALER:
+        raise HTTPException(status_code=502, detail="eTradeValue ne donne pas cet inventaire pour l'instant")
+    copy = await _on_site_only(await db.inventory.find({"owner_id": SHARED_OWNER}, {"_id": 0}).to_list(5000))
+    site = etv_inventory.to_shared(payload, SHARED_OWNER)
+    return {"interrupteur_ouvert": etv_inventory.shared_from_site(), "lu_le": payload.get("updated_at") or "",
+            **etv_inventory.compare(copy, site)}
+
 
 @router.get("/inventory/{stock_no}")
 async def get_inventory_vehicle(stock_no: str, authorization: Optional[str] = Header(None)):
     """Récupère un véhicule par numéro de stock"""
     user = await get_current_user(authorization)
     
-    found = await db.inventory.find(
-        {"stock_no": stock_no, "owner_id": _owners(user)},
-        {"_id": 0}
-    ).to_list(10)
-    found = _dedupe_by_stock(found, user["id"])
+    found = _dedupe_by_stock(await _by_stock(user, stock_no), user["id"])
     await _apply_overrides(found)
     vehicle = found[0] if found else None
     
+    if not vehicle and etv_inventory.reads_site_inventory(user):
+        site = etv_inventory.to_vehicles(await _site_payload(user), str(user.get("dealer_slug")).lower())
+        vehicle = next((v for v in site if v["stock_no"] == stock_no), None)
+        if vehicle:
+            vehicle.update(calc_price(vehicle))
+            return {**vehicle, "options": []}
     if not vehicle:
         raise HTTPException(status_code=404, detail="Véhicule non trouvé")
     vehicle["shared"] = vehicle.get("owner_id") == SHARED_OWNER
     
     # Get options for this vehicle
     options = []
-    async for opt in db.vehicle_options.find({"stock_no": stock_no}, {"_id": 0}).sort("order", 1):
+    async for opt in db.vehicle_options.find(options_filter(user, stock_no), {"_id": 0}).sort("order", 1):
         options.append(opt)
     
     vehicle["options"] = options
@@ -382,8 +509,8 @@ async def create_inventory_vehicle(vehicle: InventoryCreate, authorization: Opti
         model_code=(vehicle.model_code or "").upper().strip()
     )
     
-    await db.inventory.insert_one(vehicle_data.dict())
-    await _save_options(vehicle.stock_no, vehicle.options)
+    await db.inventory.insert_one(stamp(vehicle_data.dict(), user, ADMIN_EMAIL))
+    await _save_options(vehicle.stock_no, vehicle.options, user)
     return {
         "success": True, 
         "vehicle": vehicle_data.dict(), 
@@ -473,6 +600,7 @@ async def apply_shared_model_codes(payload: dict = Body(...), dry_run: bool = Fa
     if not isinstance(entries, list) or not entries or len(entries) > 500:
         raise HTTPException(status_code=422, detail="codes : liste de 1 à 500 entrées attendue")
     shared = await db.inventory.find({"owner_id": SHARED_OWNER}, {"_id": 0}).to_list(5000)
+    shared, _ = await _swap_shared(shared, None)
     await _apply_overrides(shared)
     plan = plan_code_updates(shared, entries, is_dealerconnect_code)
     if not dry_run:
@@ -568,8 +696,7 @@ async def update_inventory_vehicle(stock_no: str, update: InventoryUpdate, autho
     if result.matched_count == 0:
         # Fiche de l'inventaire Kennebec partagé : seuls le code de modèle, la
         # version, la carrosserie et la couleur se corrigent, pour tout le monde.
-        shared = (await db.inventory.find_one({"stock_no": stock_no, "owner_id": SHARED_OWNER})
-                  if sees_shared_inventory(user) else None)
+        shared = await _shared_one(user, stock_no)
         if not shared:
             raise HTTPException(status_code=404, detail="Véhicule non trouvé")
         fields = {k: v for k, v in update_data.items() if k in SHARED_EDITABLE and v}
@@ -588,13 +715,12 @@ async def update_inventory_vehicle(stock_no: str, update: InventoryUpdate, autho
     # qui s'applique maintenant, pour que le calculateur prenne les bons rabais.
     response: Dict[str, Any] = {"success": True, "message": f"Véhicule {stock_no} mis à jour"}
     try:
-        current = _dedupe_by_stock(await db.inventory.find(
-            {"stock_no": stock_no, "owner_id": _owners(user)}, {"_id": 0}).to_list(10), user["id"])
+        current = _dedupe_by_stock(await _by_stock(user, stock_no), user["id"])
         await _apply_overrides(current)
         if current:
             if update_data.get("model_code"):
                 response["code_learned"] = await _learn_code(current[0], update_data["model_code"], user)
-            await _attach_program_matches(current)
+            await _attach_program_matches(current, user)
             response["program_match"] = current[0].get("program_match")
             response["model_code"] = current[0].get("model_code")
             response["trim"] = current[0].get("trim") or _title_trim(current[0])
@@ -612,8 +738,10 @@ async def delete_inventory_vehicle(stock_no: str, authorization: Optional[str] =
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Véhicule non trouvé")
     
-    # Also delete associated options
-    await db.vehicle_options.delete_many({"stock_no": stock_no})
+    # Les options de CE véhicule seulement : le même numéro peut exister dans une autre concession.
+    # Une fiche personnelle supprimée laisse aussi intactes celles de l'inventaire commun.
+    if not await _by_stock(user, stock_no):
+        await db.vehicle_options.delete_many(options_filter(user, stock_no))
     
     return {"success": True, "message": f"Véhicule {stock_no} supprimé"}
 
@@ -652,6 +780,7 @@ async def add_vehicle_option(stock_no: str, option: VehicleOption, authorization
     
     option_data = option.dict()
     option_data["stock_no"] = stock_no
+    option_data["dealer_slug"] = options_scope(user)
     
     await db.vehicle_options.insert_one(option_data)
     return {"success": True, "message": "Option ajoutée"}
@@ -659,10 +788,19 @@ async def add_vehicle_option(stock_no: str, option: VehicleOption, authorization
 @router.get("/inventory/stats/summary")
 async def get_inventory_stats(authorization: Optional[str] = Header(None)):
     """Statistiques d'inventaire"""
-    user = await get_current_user(authorization)
-    
+    return await _inventory_stats(await get_current_user(authorization))
+
+
+async def _inventory_stats(user: Dict[str, Any]) -> Dict[str, Any]:
+    """Compteurs de l'onglet Inventaire, sur les mêmes véhicules que la liste. Une autre
+    concession que Kennebec lit son inventaire dans eTradeValue : sans lui, les compteurs
+    restaient à zéro au-dessus d'une liste pleine (8 déc. 2026)."""
     vehicles = _dedupe_by_stock(await _on_site_only(
-        await db.inventory.find({"owner_id": _owners(user)}, {"_id": 0}).to_list(10000)), user["id"])
+        await db.inventory.find({"owner_id": _owners(user)}, {"_id": 0}).to_list(10000), user), user["id"])
+    try:
+        await _add_site_inventory(vehicles, user, None, None, None, None)
+    except Exception as e:
+        logger.warning(f"Inventaire du site de la concession indisponible: {e}")
     count = lambda key, value: sum(1 for v in vehicles if v.get(key) == value)
     total = len(vehicles)
     disponible = count("status", "disponible")
@@ -715,9 +853,11 @@ async def get_program_model_codes(program_id: str, authorization: Optional[str] 
     query = {"owner_id": _owners(user), "status": "disponible", "type": "neuf",
              "year": program.get("year")}
     vehicles = _dedupe_by_stock(await _on_site_only(
-        await db.inventory.find(query, {"_id": 0}).to_list(5000)), user["id"])
+        await db.inventory.find(query, {"_id": 0}).to_list(5000), user,
+        lambda r: r.get("status") == "disponible" and r.get("type") == "neuf" and r.get("year") == program.get("year")),
+        user["id"])
     await _apply_overrides(vehicles)
-    options = await _options_by_stock([v.get("stock_no") for v in vehicles])
+    options = await _options_by_stock([v.get("stock_no") for v in vehicles], user)
     for vehicle in vehicles:
         described = _vehicle_for_matching(vehicle, options.get(vehicle.get("stock_no"), []))
         code = (described.get("code") or "").upper()
@@ -791,8 +931,7 @@ async def get_code_suggestions(stock_no: str, trim: Optional[str] = None,
     dans le référentiel. `needs_code` : aucune possibilité connue, le code est
     à entrer une fois et sera retenu."""
     user = await get_current_user(authorization)
-    found = _dedupe_by_stock(await db.inventory.find(
-        {"stock_no": stock_no, "owner_id": _owners(user)}, {"_id": 0}).to_list(10), user["id"])
+    found = _dedupe_by_stock(await _by_stock(user, stock_no), user["id"])
     if not found:
         raise HTTPException(status_code=404, detail="Véhicule non trouvé")
     await _apply_overrides(found)
@@ -887,6 +1026,7 @@ async def get_product_code_financing(
     model: Optional[str] = None,
     trim: Optional[str] = None,
     stock_no: Optional[str] = None,
+    authorization: Optional[str] = Header(None),
 ):
     """
     Promotions qui s'appliquent à un code de produit, lues dans le programme
@@ -898,7 +1038,10 @@ async def get_product_code_financing(
 
     programs = await _latest_programs()
     if programs:
-        options = (await _options_by_stock([stock_no])).get(stock_no, []) if stock_no else []
+        # Avec une session : les options de la concession du compte. Sans session (ancien
+        # écran) : celles de l'inventaire commun, comme avant.
+        user = await get_optional_user(authorization)
+        options = (await _options_by_stock([stock_no], user)).get(stock_no, []) if stock_no else []
         master = lookup_product_code(code, year, [o.get("product_code") for o in options]) or {}
         vehicle = _vehicle_for_matching({
             "model_code": code,

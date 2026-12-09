@@ -1,12 +1,31 @@
-from fastapi import APIRouter, HTTPException, Header, UploadFile, File
+from fastapi import APIRouter, Body, HTTPException, Header, UploadFile, File
 from fastapi.responses import FileResponse
 from typing import Optional, List, Dict, Any
 from datetime import datetime
 from pathlib import Path
 from database import db, ADMIN_EMAIL, ROOT_DIR, logger
 from dependencies import get_current_user, require_admin
+from services.dealer_stamp import admin_dealer, dealer_of
+from services.dealer_fees import FeeError, clean_fees, fees_for
+from services.etv_team import DEALER_RE
+import re
 
 router = APIRouter()
+
+
+def _user_scope(admin: Dict[str, Any]) -> Dict[str, Any]:
+    """Comptes que cet admin gère : ceux de sa concession. Le propriétaire les voit tous (lot 2)."""
+    dealer = admin_dealer(admin, ADMIN_EMAIL)
+    return {"dealer_slug": dealer} if dealer else {}
+
+
+async def _managed_user(admin: Dict[str, Any], user_id: str) -> Dict[str, Any]:
+    user = await db.users.find_one({"id": user_id})
+    dealer = admin_dealer(admin, ADMIN_EMAIL)
+    # Un compte d'une autre concession n'existe pas pour cet admin.
+    if not user or (dealer and str(user.get("dealer_slug") or "").strip().lower() != dealer):
+        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+    return user
 
 
 # ============ Other Admin Endpoints ============
@@ -14,10 +33,10 @@ router = APIRouter()
 @router.get("/admin/users")
 async def get_all_users(authorization: Optional[str] = Header(None)):
     """Récupère tous les utilisateurs (admin seulement)"""
-    await require_admin(authorization)
+    admin = await require_admin(authorization)
     
     users = []
-    async for user in db.users.find({}, {"_id": 0, "password_hash": 0}):
+    async for user in db.users.find(_user_scope(admin), {"_id": 0, "password_hash": 0}):
         user_id = user.get("id")
         
         # Count contacts and submissions for this user
@@ -48,9 +67,7 @@ async def block_user(user_id: str, authorization: Optional[str] = Header(None)):
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas vous bloquer vous-même")
     
     # Find user
-    user = await db.users.find_one({"id": user_id})
-    if not user:
-        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+    user = await _managed_user(admin, user_id)
     
     # Cannot block an admin
     if user.get("email") == ADMIN_EMAIL or user.get("is_admin", False):
@@ -70,12 +87,10 @@ async def block_user(user_id: str, authorization: Optional[str] = Header(None)):
 @router.put("/admin/users/{user_id}/unblock")
 async def unblock_user(user_id: str, authorization: Optional[str] = Header(None)):
     """Débloque un utilisateur (admin seulement)"""
-    await require_admin(authorization)
+    admin = await require_admin(authorization)
     
     # Find user
-    user = await db.users.find_one({"id": user_id})
-    if not user:
-        raise HTTPException(status_code=404, detail="Utilisateur non trouvé")
+    user = await _managed_user(admin, user_id)
     
     # Unblock user
     await db.users.update_one(
@@ -88,12 +103,18 @@ async def unblock_user(user_id: str, authorization: Optional[str] = Header(None)
 @router.get("/admin/stats")
 async def get_admin_stats(authorization: Optional[str] = Header(None)):
     """Récupère les statistiques globales (admin seulement)"""
-    await require_admin(authorization)
+    admin = await require_admin(authorization)
     
-    total_users = await db.users.count_documents({})
-    blocked_users = await db.users.count_documents({"is_blocked": True})
-    total_contacts = await db.contacts.count_documents({})
-    total_submissions = await db.submissions.count_documents({})
+    scope = _user_scope(admin)
+    total_users = await db.users.count_documents(scope)
+    blocked_users = await db.users.count_documents({**scope, "is_blocked": True})
+    rows: Dict[str, Any] = {}
+    if scope:
+        # Un admin de concession compte les fiches des comptes de SA concession seulement.
+        ids = [u.get("id") async for u in db.users.find(scope, {"_id": 0, "id": 1})]
+        rows = {"owner_id": {"$in": ids}}
+    total_contacts = await db.contacts.count_documents(rows)
+    total_submissions = await db.submissions.count_documents(rows)
     
     return {
         "total_users": total_users,
@@ -102,6 +123,40 @@ async def get_admin_stats(authorization: Optional[str] = Header(None)):
         "total_contacts": total_contacts,
         "total_submissions": total_submissions
     }
+
+
+# ============ Frais par concession (lot 2) ============
+
+@router.get("/dealer/fees")
+async def get_dealer_fees(authorization: Optional[str] = Header(None)):
+    """Frais que le calculateur propose à ce compte : ceux de sa concession."""
+    user = await get_current_user(authorization)
+    dealer = dealer_of(user, ADMIN_EMAIL)
+    setting = await db.dealer_settings.find_one({"dealer_slug": dealer}) if dealer else None
+    return {"dealer": dealer, "fees": fees_for(setting)}
+
+
+@router.put("/admin/dealer-fees/{dealer}")
+async def set_dealer_fees(dealer: str, payload: Dict[str, Any] = Body(...), authorization: Optional[str] = Header(None)):
+    """Règle les frais proposés d'une concession. Un admin de concession ne règle que la sienne."""
+    admin = await require_admin(authorization)
+    dealer = dealer.strip().lower()
+    if not re.fullmatch(DEALER_RE, dealer):
+        raise HTTPException(status_code=400, detail="Concession invalide.")
+    own = admin_dealer(admin, ADMIN_EMAIL)
+    if own and own != dealer:
+        raise HTTPException(status_code=403, detail="Vous ne réglez que les frais de votre concession.")
+    try:
+        fees = clean_fees(payload.get("fees") if isinstance(payload, dict) else None)
+    except FeeError as err:
+        raise HTTPException(status_code=400, detail=str(err)) from None
+    await db.dealer_settings.update_one(
+        {"dealer_slug": dealer},
+        {"$set": {"dealer_slug": dealer, **{f"fees.{k}": v for k, v in fees.items()},
+                  "updated_by": admin.get("email") or admin.get("id"), "updated_at": datetime.utcnow()}},
+        upsert=True)
+    return {"success": True, "dealer": dealer,
+            "fees": fees_for(await db.dealer_settings.find_one({"dealer_slug": dealer}))}
 
 
 # ============ Parsing Metrics & Monitoring ============

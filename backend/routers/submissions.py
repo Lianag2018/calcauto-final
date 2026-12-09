@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Header
 from typing import Optional, List
 from datetime import datetime, timedelta
-from database import db, SMTP_EMAIL, logger
+from database import db, SMTP_EMAIL, ADMIN_EMAIL, logger
 from models import Submission, SubmissionCreate, ReminderUpdate
 from dependencies import get_current_user, calculate_monthly_payment
 
@@ -11,6 +11,7 @@ from services.email_service import send_email
 from services.followup import first_reminder, is_repeat_done, next_reminder
 from services.team_report import can_see_team, team_report
 from services.open_submission import find_openable
+from services.dealer_stamp import in_dealer, stamp
 
 # ============ CRM Endpoints ============
 
@@ -43,7 +44,7 @@ async def create_submission(submission: SubmissionCreate, authorization: Optiona
     )
     
     # followup_step : numéro du suivi en cours (0 = 2 jours, 1 = 7 jours, 2 = 30 jours)
-    record = {**new_submission.dict(), "followup_step": 0}
+    record = stamp({**new_submission.dict(), "followup_step": 0}, user, ADMIN_EMAIL)
     await db.submissions.insert_one(dict(record))
     
     return {"success": True, "submission": record, "message": "Soumission enregistrée - Suivis dans 2, 7 et 30 jours"}
@@ -133,6 +134,8 @@ async def get_team_report(days: int = 30, authorization: Optional[str] = Header(
         "owner_id": {"$in": list(advisors)},
         "submission_date": {"$gte": since},
     }).sort("submission_date", -1).to_list(2000)
+    # Une soumission étiquetée pour une autre concession ne suit pas son vendeur ici.
+    submissions = [s for s in submissions if in_dealer(s, dealer)]
     return {"days": max(1, min(int(days), 365)), **team_report(submissions, advisors, now)}
 
 
@@ -476,7 +479,7 @@ async def compare_programs_with_submissions(authorization: Optional[str] = Heade
         if better_offers:
             await db.better_offers.delete_many({"owner_id": user["id"]})
             for offer in better_offers:
-                await db.better_offers.insert_one(offer.copy())
+                await db.better_offers.insert_one(stamp(offer.copy(), user, ADMIN_EMAIL))
             
             try:
                 send_better_offers_notification(better_offers)

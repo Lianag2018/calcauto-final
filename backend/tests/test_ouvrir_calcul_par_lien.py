@@ -29,6 +29,8 @@ class Db:
         {"_id": "x", "id": "s1", "owner_id": "u1", "client_name": "A", "submission_date": datetime(2026, 11, 20),
          "calculator_state": {"vehiclePrice": "45000"}},
         {"id": "s3", "owner_id": "u3", "client_name": "B"},
+        # Calcul fait pour Weedon par un vendeur passé depuis à Kennebec : il reste à Weedon.
+        {"id": "s4", "owner_id": "u1", "client_name": "C", "dealer_slug": "weedon"},
     ])
 
 
@@ -54,6 +56,11 @@ def test_le_directeur_ouvre_ceux_de_son_equipe():
 def test_jamais_une_autre_concession():
     assert run({"id": "u2", "dealer_slug": "kennebec", "etv_role": "admin"}, "s3") is None
     assert run({"id": "u3", "dealer_slug": "weedon", "etv_role": "directeur"}, "s1") is None
+
+
+def test_fiche_etiquetee_pour_une_autre_concession():
+    assert run({"id": "u2", "dealer_slug": "kennebec", "etv_role": "directeur"}, "s4") is None
+    assert run({"id": "u1", "dealer_slug": "kennebec"}, "s4")["id"] == "s4"   # son auteur la rouvre toujours
 
 
 def test_identifiant_vide_ou_inconnu():

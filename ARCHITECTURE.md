@@ -609,6 +609,14 @@ proportionnel au capital) ; le courriel refait le meme calcul avec `option1_taxe
 et, sans ces champs, reste comme avant. Le PDF joint reprend les deux pages de la feuille (page 2 :
 description du Window Sticker) grace a `jpegsToLetterPdf` ; depuis le 18 nov. il n'en joignait qu'une.
 
+### Inscription libre : pas d'inventaire de Kennebec (lot 1 « fuites », 7 déc. 2026)
+
+- Avant : `POST /api/auth/register` est ouvert à tous, le compte créé n'a pas de `dealer_slug`, et « pas de concession » valait Kennebec dans `services/etv_link.sees_shared_inventory`. N'importe qui voyait donc tout l'inventaire partagé de Kennebec et la liste DealerConnect (les coûtants restaient cachés).
+- Maintenant : l'inscription pose `self_registered: true` sur le compte. Un compte ainsi marqué et sans concession ne voit que ses propres véhicules. Relié à Kennebec par eTradeValue (`dealer_slug = kennebec`), il retrouve l'inventaire partagé.
+- Inchangé : les anciens comptes sans concession et le compte Démo gardent l'inventaire partagé (ils n'ont pas la marque). À revoir avec Daniel : la liste de ces anciens comptes.
+- Reste pour le lot 2 : les clients et soumissions portent seulement `owner_id` (pas de concession), les options sont rangées par numéro de stock seul, un admin de Kennebec est admin de tout, les frais de dossier sont ceux de Kennebec partout.
+- Test : `backend/tests/test_lot1_compte_sans_concession.py`.
+
 ### Flux de la liste DealerConnect vers les fiches d'inventaire
 
 Le site de la concession ne montre un vehicule qu'une fois mis en vente. DealerConnect
@@ -637,6 +645,18 @@ en route ; `D` a `I` = en construction ; `B`, `C` = commande ; tout autre code =
 (affiche tel quel). L'ecran (`frontend/utils/vehicleCard.ts`) affiche l'etape et la
 couleur sur la fiche, et « Stock a venir » a la place du repere `DC-…`, qui n'est jamais
 imprime sur une soumission.
+
+**Logo de la concession sur la feuille imprimee (8 dec. 2026).** `frontend/utils/printBranding.ts`
+demande la fiche publique a eTradeValue par `/api/public/dealers/resolve?slug=<concession du compte>`.
+Le parametre s'appelait `dealer` : eTradeValue l'ignorait et rendait sa concession d'origine, donc
+aucun logo hors de celle-ci. Les logos sont heberges par eTradeValue (`/dealers/<slug>.png`), plus
+sur le site de chaque concession.
+
+**Compteurs de l'onglet Inventaire (8 dec. 2026).** `GET /api/inventory/stats/summary`
+(`_inventory_stats` dans `backend/routers/inventory.py`) compte les memes vehicules que la liste :
+pour une autre concession que Kennebec, il ajoute son inventaire lu dans eTradeValue
+(`_add_site_inventory`). Avant, les compteurs ne lisaient que la base de CalcAuto et restaient a
+zero au-dessus d'une liste pleine. Test : `tests/test_lot3_inventaire_source_unique.py`.
 
 Regle « le site donne le numero de stock » : chaque nuit (3 h 30 UTC), la tache
 `kenbot-inventory-sync-daily` de Kenbot relit le site de la concession et recopie chaque
@@ -929,6 +949,143 @@ Demande de Daniel : quand le conseiller retourne dans CalcAuto et choisit un vé
 - Serveur (`routers/etv.py` `pair_desired_vehicle`) : garde le choix ici (`desired_local`) puis l'envoie à eTradeValue (`_push_desired`, au mieux : si eTradeValue ne répond pas, rien ne bloque). Un retrait (choix vide) reste local : CalcAuto n'efface jamais ce qui a été noté dans eTradeValue.
 - Appel signé `desired_request` (`services/etv_link.py`) : la signature couvre concession, conseiller, rôle, fiche, véhicule, prix (`price_text`, dollars entiers) et description. eTradeValue : `PUT /api/calcauto/dossiers/{id}/desired`, mêmes droits que la liste des dossiers.
 - Tests : `backend/tests/test_etv_desired_push.py`.
+
+## Châssis-cabines Ram dans la ligne « Chassis Cab » — 7 décembre 2026
+
+- `services/program_matching._is_chassis_cab` : un Ram 4500 ou 5500, un code de modèle DealerConnect DP… (4500/5500) ou DD… (3500 châssis), ou le mot « châssis » dans la description est rattaché à la ligne de programme « Chassis Cab ». Avant, le site disait « Ram 5500 Tradesman » et le modèle « 5500 » ne correspondait à aucune ligne : 0 en stock affiché.
+- Un 3500 pickup (codes D2…, DJ…) reste dans la ligne « 2500/3500 ». Un châssis-cabine sort de toute ligne qui dit « excl Chassis Cab » (`evaluate_line`), sinon le 3500 châssis restait partagé entre « 2500/3500 » et « Chassis Cab ».
+- Les 30 codes 2026 de `data/model_codes_by_year.json` (DD3L/DD8L 63-64-93, DP4L/DP9L/DP5L/DP0L 63-64-65-66-93-94) sont identiques à EZ Order le 7 déc. 2026.
+- Configurations 2026 vues dans EZ Order : 3500 Chassis Cab, 4500 et 5500 en cabine simple et cabine d'équipe.
+- Tests : `backend/tests/test_chassis_cab_matching.py`.
+
+## Codes Ram 2027 vérifiés dans EZ Order — 7 décembre 2026
+
+- EZ Order 2027 offre pour Ram : ProMaster Cargo Van, Cutaway, Window Van et les 1500 (Quad Cab, Sport Truck, RHO, Tungsten, 1500 Crew/Cab). Les 15 codes 1500 avaient déjà leur fiche 2027.
+- Ajout dans `data/model_codes_by_year.json` (2027) des 16 codes ProMaster : cargo VF1L11-13, VF2L12/13/16, VF3L12/13/16/17/19 (repris de 2026), et nouveaux Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (inconnus de toutes les bases avant).
+- Mega Cab 2026 (DJ7P81, DJ7M81, D28P81, D28M81) : identiques à EZ Order, rien à changer.
+- Test : `test_ez_order_2027_ram_codes_dated` dans `backend/tests/test_chassis_cab_matching.py`.
+
+### Autres marques 2027 dans EZ Order (même jour)
+
+- Chrysler : Grand Caravan / Pacifica (RUCL53, RUCH53, RUFH53, RUFT53, RUFS53). Dodge : Charger Scat Pack (LBEP29, LBEP49), Durango (WDEH75, WDES75, WDEX75, WDEM75). Fiat : 500e (FGEP24). Jeep : Cherokee, Compass, Gladiator, Grand Cherokee (2 et 3 rangées), Grand Wagoneer, Grand Wagoneer L, Wrangler.
+- Seul manque : les 6 codes Wrangler 2027 (JLJL72, JLJL74, JLJP74, JLJS72, JLJS74, JLJX74), repris de leur fiche 2026.
+- LBEL29 / LBEL49 (Charger R/T) restent dans 2027 même si EZ Order ne les offre plus en commande : un véhicule déjà construit doit encore se décrire.
+- Test : `test_ez_order_2027_other_brands_dated`.
+
+### Toutes les marques 2026 dans EZ Order (même jour)
+
+- Ram : les 88 codes 2026 (2500, 3500, Mega Cab, châssis-cabines 3500/4500/5500, ProMaster, 1500) ont été comparés. Les 30 châssis-cabines DD3/DD8, DP4/DP9, DP5/DP0 étaient déjà justes.
+- Ajouts dans `data/model_codes_by_year.json` (2026) : Cutaway VF3L32/34/35 et Window Van VF2L26, VF3L27 (absents) ; VFLL16/17 décrits « EV Cargo Van » (ProMaster électrique).
+- Corrections 2026 : WDEM75 = Durango SRT Hellcat (pas R/T), WDES75 = GT HEMI V8, LBEL29 = Charger R/T 2 portes, LBEL49 = Charger GT 4 portes, RUES53 = Pacifica Pinnacle hybride rechargeable (PHEV). RUCL53 reste Grand Caravan (marque Chrysler au Canada).
+- Doute à valider : la fiche 2027 de LBEL49 dit R/T 4 portes alors qu'EZ Order 2026 le nomme GT 4 portes.
+- Test : `test_ez_order_2026_all_brands`.
+
+## Inventaire de la concession du compte — 7 décembre 2026
+
+Règle de Daniel : jamais l'inventaire de Kennebec dans une autre concession, mais le sien à elle ;
+marque hors Stellantis (Kia…) : usagés seulement, puisque les programmes neufs de CalcAuto sont ceux de Stellantis.
+
+- Kennebec (et un compte sans concession) : inventaire partagé `SHARED_KENNEBEC`, inchangé.
+- Autre concession reliée à eTradeValue : `services/etv_inventory.py` lit `GET /api/calcauto/inventaire`
+  d'eTradeValue (même signature que les dossiers), gardé 10 minutes par concession. Une réponse d'une autre
+  concession est refusée ; si eTradeValue ne répond pas, la dernière réponse connue sert, sinon rien.
+- Ces fiches ne sont pas copiées dans Mongo : `owner_id` = `ETV:<concession>`, `read_only` (pas de statut, de
+  modification ni de suppression ; ça se change sur le site). Une fiche entrée à la main ou par facture
+  garde la priorité sur le même numéro de stock.
+- `GET /api/inventory/source` : d'où vient la liste, date de la dernière lecture du site, `stale` après 36 h.
+  L'écran Inventaire (`utils/inventorySource.ts`) garde la liste affichée et avertit « pas à jour ».
+- Les statistiques du haut (`/inventory/stats/summary`) ne comptent encore que les fiches de Mongo.
+
+## Lot 2 « base par concession » — 7 décembre 2026
+
+Décision de Daniel : une seule base (MongoDB), filtrée par concession. Le lot 1 fermait les fuites ; le lot 2 fait porter sa concession à chaque fiche. Aucune concession n'est nommée dans ce code.
+
+- **Étiquette** (`backend/services/dealer_stamp.py`) : `stamp(doc, user)` pose `dealer_slug` à la création d'un client (`/contacts`, `/contacts/bulk`, synchronisation eTradeValue), d'une soumission, d'une meilleure offre et d'un véhicule personnel (ajout à la main ou facture numérisée). Un compte sans concession n'étiquette rien ; le compte propriétaire sans concession compte pour la première de `CALCAUTO_ADMIN_DEALERS`.
+- **Vues d'équipe** : `/submissions/team` (directeur), « Mon équipe » d'eTradeValue (`etv_team.team_crm`) et les relances faites depuis eTradeValue (`etv_crm.act`) écartent une fiche étiquetée pour une autre concession, même si son vendeur est aujourd'hui dans celle-ci (`in_dealer`). Une ancienne fiche sans étiquette suit son vendeur, comme avant.
+- **Vues personnelles** : inchangées, par `owner_id`. Un compte appartient à une seule concession ; filtrer en plus par étiquette cacherait à quelqu'un ses propres clients si le nom de sa concession changeait.
+- **Transfert entre conseillers** (`etv_transfer`) : les fiches et les offres déplacées reçoivent la concession du transfert.
+- **Options de véhicule** (`vehicle_options`) : rangées par concession (`options_filter`, `options_scope`) et plus seulement par numéro de stock. Avant, deux concessions avec le même numéro de stock lisaient et effaçaient les options l'une de l'autre. Les options d'avant l'étiquette restent à l'inventaire commun. Supprimer une fiche personnelle n'efface plus les options de la fiche commune du même numéro. `/product-codes/{code}/financing` lit la session quand l'écran l'envoie (il l'envoie maintenant).
+- **Onglet Admin** (`routers/admin.py`) : la liste des comptes, bloquer, débloquer et les statistiques sont limités à la concession de l'admin (`admin_dealer`). Seul le propriétaire (`is_import_owner`) voit toutes les concessions. Un compte d'une autre concession répond 404.
+- **Frais par concession** (`backend/services/dealer_fees.py`, collection `dealer_settings`) : `GET /api/dealer/fees` donne les frais proposés au compte (dossier neuf, dossier occasion, RDPRM) ; `PUT /api/admin/dealer-fees/{concession}` les règle (un admin de concession : la sienne seulement ; le propriétaire : toutes). Sans réglage, les montants habituels (259,95 / 159,95 / 100) restent, donc rien ne change tant que personne n'en enregistre d'autres. L'écran (`frontend/utils/etvDossier.ts`, `applyDealerFees`) les lit à l'ouverture ; un montant entré à la main ou repris d'une soumission reste.
+- **Rattrapage** : `backend/scripts/backfill_dealer_slug.py` étiquette les fiches d'avant. Sans `--apply`, il compte seulement. **Pas encore lancé en production** : il écrit dans la base, il faut le oui de Daniel.
+- Tests : `backend/tests/test_lot2_base_par_concession.py` (11 cas, base simulée).
+
+Ce que le lot 2 ne fait pas : `inventory_overrides` reste par numéro de stock (il ne sert qu'à l'inventaire commun, qui disparaît au lot 3) ; aucun écran pour régler les frais (la route existe, l'écran reste à faire) ; les droits d'admin restent réservés aux concessions de `CALCAUTO_ADMIN_DEALERS` ; les programmes par marque sont le lot 4.
+
+## Lot 3 « une seule source d'inventaire » — 7 décembre 2026
+
+But : toutes les concessions lisent leur inventaire au même endroit, eTradeValue, par la même route signée (`GET /api/calcauto/inventaire`). La première concession recevait le sien par une recopie à part : le serveur d'eTradeValue écrit directement dans la base de CalcAuto (collection `inventory`, propriétaire commun).
+
+- **Interrupteur** : variable `CALCAUTO_SHARED_INVENTORY_SOURCE` sur le service CalcAuto. Absente (défaut) : rien ne change, la recopie sert. À `etradevalue` : l'inventaire commun est lu dans eTradeValue. **Fermé en production tant que Daniel n'a pas dit oui.**
+- **Lecture** (`services/etv_inventory.py` : `shared_from_site`, `to_shared`, `last_known` ; `routers/inventory.py` : `_shared_site_rows`, `_swap_shared`, `_shared_one`, `_by_stock`) : les fiches lues gardent le propriétaire commun, donc les corrections de code (`inventory_overrides`), la liste DealerConnect, les coûtants et le jumelage des programmes marchent comme avant. Liste, fiche, statistiques, codes d'une ligne de programme, suggestions de code et correction d'une fiche passent tous par là.
+- **Garde-fous** : eTradeValue muet, réponse vide ou réponse d'une autre concession = la recopie reste affichée. Un compte d'une autre concession ne reçoit jamais l'inventaire commun. Un ancien compte non relié à eTradeValue ne peut pas signer d'appel : il suit la dernière lecture faite par un compte relié (gardée 10 minutes en mémoire), sinon la recopie.
+- **Vérifier avant d'ouvrir** : `GET /api/inventory/source/compare` (admin relié à la concession de l'inventaire commun) donne les écarts entre la recopie et eTradeValue : véhicules d'un seul côté, différences de prix, PDSF, année, type, code et NIV. Ne change rien.
+- **Reste à faire après l'ouverture** : arrêter la recopie dans eTradeValue (`server_inventaire.py`, étape « MongoDB CalcAuto ») seulement quand tous les comptes de la première concession sont reliés ; les photos ne sont pas dans la réponse (l'écran ne s'en sert pas).
+- À fusionner après la PR d'eTradeValue du même lot (sinon la route ne donne rien pour la première concession : la recopie reste, rien ne casse).
+- Tests : `backend/tests/test_lot3_inventaire_source_unique.py` (8 cas).
+
+## Super-admin de la plateforme — 7 décembre 2026
+
+- Demande de Daniel : être super-admin dans CalcAuto aussi. Le billet signé d'eTradeValue porte `super` pour le super-admin de la plateforme ; CalcAuto le garde dans `etv_super`, reposé à chaque entrée (un billet sans la marque retire le droit).
+- `etv_link.is_platform_super(user)` : admin, import des programmes (`is_import_owner`) et onglet Admin sur toutes les concessions (`admin_dealer`), quelle que soit la concession où il travaille. Ce qu'il crée reste étiqueté à cette concession, et il y voit l'inventaire de cette concession.
+- Un admin ordinaire d'une concession, un compte bloqué ou un billet falsifié n'y gagnent rien.
+- Tests : `backend/tests/test_super_admin_plateforme.py`.
+
+## Lot 4 — programmes selon la marque de la concession — 7 décembre 2026
+
+- Le billet signé d'eTradeValue porte `brands` ; CalcAuto le garde dans `etv_brands`, reposé à chaque entrée.
+- `services/program_brands.py` : `brand_query(user)` donne le filtre Mongo des programmes du compte. `GET /api/programs` et `GET /api/periods` l'appliquent quand l'appel porte une session ; la période « la plus récente » est alors celle des marques du compte.
+- Rien n'est filtré quand les marques sont inconnues (ancien compte, billet d'avant le lot 4) ni pour un appel sans session (écrans de gestion et d'import, qui montrent tout).
+- Écran du calculateur (`frontend/app/(tabs)/index.tsx`) : envoie la session ; une concession dont les programmes ne sont pas encore importés lit « Les programmes Kia ne sont pas encore dans CalcAuto » (`frontend/utils/programBrands.ts`), ses usagés se calculent quand même.
+- Pour servir une autre marque : importer ses programmes avec `brand` = le nom de la marque. Les tableaux de location (SCI, TAQ) restent ceux de Stellantis ; ceux de Kia ou BMW restent à trouver.
+- Tests : `backend/tests/test_lot4_programmes_par_marque.py`, `frontend/tests/programBrands.test.ts`.
+
+## Entrée avec le compte eTradeValue sur l'écran de connexion (8 déc. 2026)
+
+CalcAuto est aussi servi sous `calcauto.etradevalue.ca` (même projet Vercel que
+`calcauto-final.vercel.app` ; CNAME `calcauto` et TXT `_vercel` chez Porkbun).
+
+Ouvert directement, en pleine page dans un navigateur, l'écran de connexion
+(`frontend/app/login.tsx`) offre d'abord « Entrer avec mon compte eTradeValue » :
+le même compte que le Bureau web et l'application. Le bouton mène au lien direct
+d'eTradeValue (`…/?tab=calculateur&ouvrir=1`, `frontend/utils/etvEntry.ts`) ; la
+personne s'y connecte au besoin et eTradeValue rouvre CalcAuto avec un billet signé
+(`/api/auth/etv-login`). CalcAuto ne reçoit jamais ce mot de passe.
+
+- Adresse d'eTradeValue : `EXPO_PUBLIC_ETV_APP_URL` (défaut `https://app.etradevalue.ca`).
+- Pas de bouton dans le cadre d'eTradeValue ni dans l'application : on y arrive déjà par billet.
+- La connexion par courriel (anciens comptes CalcAuto) reste en dessous, inchangée.
+
+## Inscription libre fermée (8 déc. 2026)
+
+Règle de Daniel : pas de compte de concession, pas d'inscription. `POST /api/auth/register`
+répond 410 pour tout le monde et l'écran de connexion n'offre plus « S'inscrire ».
+Un compte CalcAuto naît seulement par le billet d'eTradeValue (`/api/auth/etv-login`),
+donc d'un conseiller, d'un directeur ou d'un admin créé par sa concession.
+
+- Les comptes déjà créés par inscription libre (`self_registered`) ne sont ni effacés ni
+  bloqués : ils se connectent encore par courriel, sans inventaire partagé ni concession.
+- Tests : `backend/tests/test_portes_fermees.py` (410, et plus aucun écran n'appelle l'inscription).
+
+## Fiche CRM créée dès la reprise, sans ouvrir CalcAuto (8 déc. 2026)
+
+Signalé par Daniel : la reprise de William, faite dans eTradeValue, n'avait pas de fiche CRM ici.
+**Cause** : la recopie des dossiers (`POST /api/etv/sync`) n'était lancée que par l'écran, donc seulement
+quand le conseiller ouvrait lui-même CalcAuto ; avant cela, ni fiche ni relances (2, 7, 15 jours).
+
+`POST /api/etv/sync-dealer {dealer}` (`dealer` vide = toutes), appelé par eTradeValue seulement
+(signature `CALCAUTO_LINK_SECRET`, préfixe `sync:` sur l'heure et le corps ; une signature d'équipe ou de
+transfert est refusée ici). eTradeValue l'appelle dès qu'une reprise est créée, puis toutes les 30 minutes.
+`services/etv_sync.py` :
+- `linked_users` : les comptes reliés et actifs de la concession (conseiller, directeur, admin), jamais la
+  démo ni un compte bloqué ;
+- pour chacun, ses dossiers sont relus dans eTradeValue par la route signée habituelle (qui revérifie le
+  compte et sa concession), puis recopiés par `apply_dossiers` — la même fonction que `POST /api/etv/sync` ;
+- relances posées une seule fois, pour le conseiller de la reprise ; une relance déjà faite reste faite ;
+- une seule recopie à la fois (`Pending`) ; la route répond tout de suite et le travail se fait ensuite ;
+- un compte refusé par eTradeValue n'arrête pas les autres. Rien n'est envoyé au client.
+
+Tests : `backend/tests/test_etv_sync.py` (6).
 
 ## Ouvrir un calcul par lien depuis les Relances d'eTradeValue (7 déc. 2026)
 

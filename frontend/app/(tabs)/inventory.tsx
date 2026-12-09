@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { InventorySource, sourceNotice } from '../../utils/inventorySource';
 import axios from 'axios';
 import { useAuth } from '../../contexts/AuthContext';
 import * as ImagePicker from 'expo-image-picker';
@@ -48,7 +49,11 @@ interface InventoryVehicle {
   color: string;
   model_code?: string;
   shared?: boolean;
+  read_only?: boolean;      // site d'une autre concession, lu dans eTradeValue
+  source_label?: string;
+  listing_url?: string;
 }
+
 
 interface InventoryStats {
   total: number;
@@ -72,6 +77,7 @@ export default function InventoryScreen() {
   const canEditIdentity = !!user?.is_admin || ['admin', 'directeur'].includes((user?.etv_role || '').toLowerCase());
   const [vehicles, setVehicles] = useState<InventoryVehicle[]>([]);
   const [stats, setStats] = useState<InventoryStats | null>(null);
+  const [source, setSource] = useState<InventorySource | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -200,13 +206,15 @@ export default function InventoryScreen() {
       if (filter !== 'tous') params.type = filter;
       if (statusFilter !== 'tous') params.status = statusFilter;
 
-      const [vehiclesRes, statsRes] = await Promise.all([
+      const [vehiclesRes, statsRes, sourceRes] = await Promise.all([
         axios.get(`${API_URL}/api/inventory`, { headers, params }),
         axios.get(`${API_URL}/api/inventory/stats/summary`, { headers }),
+        axios.get(`${API_URL}/api/inventory/source`, { headers }).catch(() => null),
       ]);
 
       setVehicles(vehiclesRes.data);
       setStats(statsRes.data);
+      setSource(sourceRes ? sourceRes.data : null);
     } catch (error) {
       console.error('Error fetching inventory:', error);
     } finally {
@@ -967,7 +975,7 @@ export default function InventoryScreen() {
         </TouchableOpacity>
       )}
       <Text style={[styles.vehicleVin, { color: item.model_code ? '#FFB347' : '#FF6B6B' }]} data-testid={`inv-code-${item.stock_no}`}>
-        Code : {item.model_code || 'à entrer'}{item.shared ? '  ·  Inventaire Kennebec' : ''}
+        Code : {item.model_code || 'à entrer'}{item.source_label ? `  ·  ${item.source_label}` : ''}
       </Text>
 
       <View style={styles.priceGrid}>
@@ -991,7 +999,7 @@ export default function InventoryScreen() {
         </View>
       </View>
 
-      <View style={styles.cardActions}>
+      {!item.read_only && <View style={styles.cardActions}>
         <TouchableOpacity
           style={[styles.actionBtn, item.status === 'disponible' && styles.actionBtnActive]}
           onPress={() => handleStatusChange(item.stock_no, 'disponible')}
@@ -1018,7 +1026,7 @@ export default function InventoryScreen() {
         <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item.stock_no)}>
           <Ionicons name="trash-outline" size={18} color="#FF6B6B" />
         </TouchableOpacity>
-      </View>
+      </View>}
     </View>
   );
 
@@ -1099,6 +1107,13 @@ export default function InventoryScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      {sourceNotice(source) && (
+        <Text data-testid="inv-source-notice"
+          style={{ marginHorizontal: 16, marginBottom: 8, color: sourceNotice(source)!.warn ? '#FFB347' : '#9aa3b1', fontSize: 13 }}>
+          {sourceNotice(source)!.text}
+        </Text>
+      )}
 
       <FlatList
         data={filteredVehicles}

@@ -10,7 +10,8 @@ from models import (
     CalculationRequest, PaymentComparison, CalculationResponse,
     ProgramPeriod, ImportRequest, FinancingRates
 )
-from dependencies import require_owner, sessions_a_fermer, calculate_monthly_payment, get_rate_for_term, require_admin_or_password, require_admin
+from services.program_brands import brand_query
+from dependencies import get_optional_user, require_owner, sessions_a_fermer, calculate_monthly_payment, get_rate_for_term, require_admin_or_password, require_admin
 import pypdf
 import io
 
@@ -177,9 +178,11 @@ async def get_pdf_info(file: UploadFile = File(...)):
 
 # Get available program periods (for history)
 @router.get("/periods", response_model=List[ProgramPeriod])
-async def get_periods():
-    """Récupère les périodes de programmes disponibles (pour l'historique)"""
-    pipeline = [
+async def get_periods(authorization: Optional[str] = Header(None)):
+    """Récupère les périodes de programmes disponibles (pour l'historique).
+    Avec une session : seulement les périodes des marques de la concession (lot 4)."""
+    mine = brand_query(await get_optional_user(authorization))
+    pipeline = ([{"$match": mine}] if mine else []) + [
         {"$group": {
             "_id": {"month": "$program_month", "year": "$program_year"},
             "count": {"$sum": 1}
@@ -637,21 +640,26 @@ def _with_alternative_cash(program: dict) -> dict:
 
 
 @router.get("/programs", response_model=List[VehicleProgram])
-async def get_programs(month: Optional[int] = None, year: Optional[int] = None):
+async def get_programs(month: Optional[int] = None, year: Optional[int] = None,
+                       authorization: Optional[str] = Header(None)):
     """
     Récupère les programmes de financement
     Si month/year sont fournis, filtre par période
     Sinon, retourne la période la plus récente
+    Avec une session : seulement les marques de la concession du compte (lot 4), et la
+    période la plus récente est celle de ces marques. Sans session : tout, comme avant.
     """
+    mine = brand_query(await get_optional_user(authorization))
     if month and year:
         query = {"program_month": month, "program_year": year}
     else:
         # Trouver la période la plus récente
-        latest = await db.programs.find_one(sort=[("program_year", -1), ("program_month", -1)])
+        latest = await db.programs.find_one(mine, sort=[("program_year", -1), ("program_month", -1)])
         if latest:
             query = {"program_month": latest.get("program_month"), "program_year": latest.get("program_year")}
         else:
             query = {}
+    query = {**query, **mine}
     
     programs = await db.programs.find(query).sort([("sort_order", 1), ("year", -1), ("model", 1), ("trim", 1)]).to_list(1000)
     return [VehicleProgram(**_with_alternative_cash(p)) for p in programs]

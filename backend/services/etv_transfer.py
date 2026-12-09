@@ -84,7 +84,8 @@ async def transfer(db, req, admin_email="") -> dict:
     for source in sources:
         if source["id"] == target["id"]:
             continue
-        stamp = {"owner_id": target["id"], "transferred_from": source["id"], "transferred_at": datetime.utcnow()}
+        stamp = {"owner_id": target["id"], "transferred_from": source["id"], "transferred_at": datetime.utcnow(),
+                 "dealer_slug": req["dealer"]}
         for contact in await db.contacts.find({"owner_id": source["id"]}).to_list(None):
             eval_id = contact.get("etv_eval_id")
             change = dict(stamp)
@@ -104,7 +105,8 @@ async def transfer(db, req, admin_email="") -> dict:
             result = await db.contacts.update_one({"id": contact["id"], "owner_id": source["id"]}, {"$set": change})
             counts["contacts"] += result.modified_count
         # Les offres avant les soumissions : une reprise après coupure retrouve toujours les deux.
-        await db.better_offers.update_many({"owner_id": source["id"]}, {"$set": {"owner_id": target["id"]}})
+        await db.better_offers.update_many({"owner_id": source["id"]},
+                                           {"$set": {"owner_id": target["id"], "dealer_slug": req["dealer"]}})
         moved = await db.submissions.update_many({"owner_id": source["id"]}, {"$set": stamp})
         counts["soumissions"] += moved.modified_count
         if req["deactivate"]:

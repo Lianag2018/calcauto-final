@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Body, HTTPException, Header
 from typing import Optional
-from database import db
+from database import db, ADMIN_EMAIL
 from models import Contact, ContactCreate, ContactBulkCreate
 from dependencies import get_current_user
 
 from services.etv_link import effective_desired
+from services.dealer_stamp import stamp
 
 router = APIRouter()
 
@@ -46,7 +47,7 @@ async def create_contact(contact: ContactCreate, authorization: Optional[str] = 
         source=contact.source,
         owner_id=user["id"]
     )
-    await db.contacts.insert_one(contact_obj.dict())
+    await db.contacts.insert_one(stamp(contact_obj.dict(), user, ADMIN_EMAIL))
     return contact_obj
 
 @router.post("/contacts/bulk")
@@ -67,7 +68,7 @@ async def create_contacts_bulk(request: ContactBulkCreate, authorization: Option
             source=c.source,
             owner_id=user["id"]
         )
-        contacts_to_insert.append(contact_obj.dict())
+        contacts_to_insert.append(stamp(contact_obj.dict(), user, ADMIN_EMAIL))
     
     # Supprimer les doublons par nom+phone POUR CET UTILISATEUR avant insertion
     existing_contacts = await db.contacts.find({"owner_id": user["id"]}, {"name": 1, "phone": 1}).to_list(10000)

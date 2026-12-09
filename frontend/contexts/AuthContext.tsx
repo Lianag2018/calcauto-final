@@ -18,6 +18,8 @@ interface User {
   etv_role?: string;
   etv_name?: string;
   etv_phone?: string;
+  // Lot 4 : marques dont la concession vend du neuf ; vide = inconnues
+  etv_brands?: string[];
 }
 
 interface AuthContextType {
@@ -26,7 +28,6 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (name: string, email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   /** Relie l'entrée eTradeValue au compte CalcAuto existant (mot de passe tapé par la personne). */
   linkEtvAccount: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -201,29 +202,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const register = async (name: string, email: string, password: string): Promise<{ success: boolean; error?: string }> => {
-    try {
-      const response = await axios.post(`${API_URL}/api/auth/register`, {
-        name: name.trim(),
-        email: email.toLowerCase().trim(),
-        password,
-      });
-
-      if (response.data.success) {
-        await storage.setItem('auth_token', response.data.token);
-        await storage.setItem('user_data', JSON.stringify(response.data.user));
-        setUser(response.data.user);
-        return { success: true };
-      } else {
-        return { success: false, error: response.data.error || 'Erreur d\'inscription' };
-      }
-    } catch (error: any) {
-      console.error('Register error:', error);
-      const message = error.response?.data?.detail || error.response?.data?.error || 'Erreur d\'inscription';
-      return { success: false, error: message };
-    }
-  };
-
   const logout = async () => {
     try {
       await storage.removeItem('auth_token');
@@ -264,7 +242,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAuthenticated: !!user,
       isAdmin: user?.is_admin || false,
       login,
-      register,
       linkEtvAccount,
       logout,
       getToken,
