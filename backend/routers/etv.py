@@ -18,7 +18,7 @@ from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, acc
                                is_etv_only_account, is_import_owner, link_refusal, listing_request, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
-from services import etv_crm, etv_sync, etv_team, etv_transfer
+from services import etv_client, etv_crm, etv_sync, etv_team, etv_transfer
 
 router = APIRouter()
 
@@ -353,6 +353,20 @@ async def crm_action(request: Request, x_calcauto_timestamp: str = Header(defaul
     try:
         req = etv_crm.verify_action(raw, x_calcauto_timestamp, x_calcauto_signature)
         return await etv_crm.act(db, req, ADMIN_EMAIL)
+    except LinkError as err:
+        raise _http_error(err) from None
+
+
+@router.post("/etv/crm-client")
+async def crm_client(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                     x_calcauto_signature: str = Header(default="")):
+    """eTradeValue : changer le nom d'un client ou fusionner deux fiches. L'ancien nom est gardé sur chaque fiche."""
+    raw = await request.body()
+    if len(raw) > 4096:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        req = etv_client.verify_client(raw, x_calcauto_timestamp, x_calcauto_signature)
+        return await etv_client.apply(db, req, ADMIN_EMAIL)
     except LinkError as err:
         raise _http_error(err) from None
 
