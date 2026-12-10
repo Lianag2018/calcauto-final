@@ -1107,3 +1107,13 @@ transfert est refusée ici). eTradeValue l'appelle dès qu'une reprise est cré�
 - un compte refusé par eTradeValue n'arrête pas les autres. Rien n'est envoyé au client.
 
 Tests : `backend/tests/test_etv_sync.py` (6).
+
+## Ouvrir un calcul par lien depuis les Relances d'eTradeValue (7 déc. 2026)
+
+- La carte Relance d'eTradeValue ouvre `calcauto-final.vercel.app/#etv=<billet>&soumission=<id>`.
+- `contexts/AuthContext.tsx` (`loginWithEtvTicket`) échange le billet, puis appelle
+  `GET /api/submissions/{id}/open` et dépose l'état du calcul sous `calcauto_restore_state`.
+  Le calculateur (`app/(tabs)/index.tsx`, `checkForRestore`) l'ouvre prérempli, comme le bouton « Ouvrir » de la fiche client.
+- `utils/openSubmission.ts` construit cet état (complet, ou partiel pour un ancien calcul) ; partagé avec `clients.tsx`.
+- `services/open_submission.py` : le conseiller ouvre ses calculs ; le directeur ou l'administrateur
+  ouvre ceux de son équipe ; jamais un calcul d'une autre concession (404).

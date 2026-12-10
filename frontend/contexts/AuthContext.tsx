@@ -4,6 +4,7 @@ import axios from 'axios';
 import { Platform } from 'react-native';
 import { API_URL } from '../utils/api';
 import { rememberEvalId } from '../utils/etvDossier';
+import { RESTORE_KEY, hasFullState, restoreStateFor } from '../utils/openSubmission';
 
 interface User {
   id: string;
@@ -82,6 +83,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     checkAuth();
   }, []);
 
+  // Lien « Calcul » d'une carte Relance (7 déc. 2026) : on charge ce calcul et on le
+  // dépose pour que le calculateur l'ouvre prérempli. Un calcul refusé (autre conseiller
+  // sans droit, autre concession) laisse simplement le calculateur vide.
+  const prepareSubmission = async (submissionId: string, token: string) => {
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const { data: sub } = await axios.get(`${API_URL}/api/submissions/${encodeURIComponent(submissionId)}/open`, { headers, timeout: 30000 });
+      let programs: any[] = [];
+      if (!hasFullState(sub)) {
+        try { programs = (await axios.get(`${API_URL}/api/programs`, { headers, timeout: 30000 })).data || []; } catch {}
+      }
+      await AsyncStorage.setItem(RESTORE_KEY, JSON.stringify(restoreStateFor(sub, programs)));
+    } catch {
+      console.log('Calcul du lien introuvable');
+    }
+  };
+
   // Arrivée à partir d'eTradeValue : l'adresse porte, après le « # », un billet
   // signé (et parfois le numéro de l'évaluation). On l'échange contre une
   // session au nom du conseiller, puis on efface le billet de l'adresse.
@@ -91,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const ticket = fragment.get('etv');
     if (!ticket) return false;
     const evalId = fragment.get('eval');
+    const submissionId = fragment.get('soumission');
     // Le billet ne sert qu'une fois : on l'efface de l'adresse, maintenant et après
     // que la navigation de l'application a fini de s'installer (elle peut la réécrire).
     const clearFragment = () => {
@@ -114,6 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!response.data?.success) return false;
       await storage.setItem('auth_token', response.data.token);
       await storage.setItem('user_data', JSON.stringify(response.data.user));
+      if (submissionId) await prepareSubmission(submissionId, response.data.token);
       setUser(response.data.user);
       if (evalId) await rememberEvalId(evalId);
       return true;
