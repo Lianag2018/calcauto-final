@@ -106,3 +106,25 @@ def test_signature_et_forme(monkeypatch):
         with pytest.raises(LinkError) as err:
             c.verify_client(raw, stamp, sig)
         assert err.value.status == 400
+
+
+def test_deuxieme_nom_inscrit_sans_changer_le_nom_puis_efface():
+    db = _db()
+    same = req(to_name="Karen Exemple", to_phone="4185550303", second_name="Jean Proprio")
+    out = run(c.apply(db, same, now=NOW))
+    assert out == {"success": True, "submissions": 2, "contacts": 1}
+    k1 = next(r for r in db.submissions.rows if r["id"] == "k1")
+    assert k1["client_second_name"] == "Jean Proprio" and k1["client_name"] == "Karen Exemple"
+    assert k1["client_phone"] == "418 555-0303" or k1["client_phone"] == "4185550303"
+    assert db.contacts.rows[0]["second_name"] == "Jean Proprio"
+    assert "client_second_name" not in next(r for r in db.submissions.rows if r["id"] == "j1")   # collègue : rien
+    assert run(c.apply(db, same, now=NOW))["contacts"] == 0                                        # déjà fait
+    run(c.apply(db, {**same, "second_name": ""}, now=NOW))
+    assert db.contacts.rows[0]["second_name"] == ""
+
+
+def test_deuxieme_nom_accepte_meme_si_le_nom_ne_change_pas(monkeypatch):
+    same = req(to_name="Karen Exemple", to_phone="4185550303")
+    with pytest.raises(LinkError):
+        c.verify_client(*_signed(same, monkeypatch))
+    assert c.verify_client(*_signed({**same, "second_name": "  Jean   Proprio "}, monkeypatch))["second_name"] == "Jean Proprio"
