@@ -121,6 +121,7 @@ async def team_crm(db, dealer, admin_email="") -> dict:
             "id": _text(r.get("id"), 64), **seller(r),
             "client_name": _text(r.get("client_name")), "client_phone": _text(r.get("client_phone"), 40),
             "client_email": _text(r.get("client_email"), 160),
+            "client_second_name": _text(r.get("client_second_name"), 120) or None,
             "vehicle": " ".join(str(x) for x in (r.get("vehicle_year"), r.get("vehicle_brand"), r.get("vehicle_model")) if x)[:120],
             "vehicle_price": _number(r.get("vehicle_price")), "payment_monthly": _number(r.get("payment_monthly")),
             "term": r.get("term") if isinstance(r.get("term"), int) else None,
@@ -131,6 +132,7 @@ async def team_crm(db, dealer, admin_email="") -> dict:
         "contacts": [{
             "id": _text(r.get("id"), 64), **seller(r),
             "name": _text(r.get("name")), "phone": _text(r.get("phone"), 40), "email": _text(r.get("email"), 160),
+            "second_name": _text(r.get("second_name"), 120) or None,
             "source": _text(r.get("source"), 40), "created_at": _iso(r.get("created_at")),
             "etv_eval_id": _text(r.get("etv_eval_id"), 64) or None,
             "followups": _pending_followups(r),

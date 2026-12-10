@@ -542,6 +542,9 @@ Service `backend/services/etv_client.py`. Une seule operation pour deux usages :
 - Seulement les fiches des vendeurs de la concession demandee ; un conseiller ne touche que les siennes.
 - Rien n'est efface : chaque fiche garde l'ancien nom et l'ancien telephone dans `client_previous`
   (date, personne). Aucun calcul ni contact n'est supprime. Rien n'est envoye au client.
+- Deuxieme nom (10 dec.) : si la demande porte `second_name`, il est inscrit sur les memes fiches
+  (`client_second_name` d'un calcul, `second_name` d'un contact), meme si le nom ne change pas ; vide = efface.
+  Le fil d'equipe (`etv_team`) le renvoie a eTradeValue pour l'afficher sur la carte de relance.
 - Tests : `backend/tests/test_etv_client.py`.
 
 ## 7. Flux de donnees

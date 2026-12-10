@@ -11,6 +11,10 @@ CalcAuto revérifie tout de son côté, comme pour les relances :
   - même client = même téléphone (10 derniers chiffres) ; sans téléphone, même nom.
 Rien n'est effacé : chaque fiche touchée garde l'ancien nom et l'ancien téléphone dans
 `client_previous`, avec la date et la personne. Rien n'est envoyé au client.
+
+Deuxième nom (10 déc. 2026) : quand la demande porte `second_name`, il est inscrit sur les mêmes fiches
+(`client_second_name` d'un calcul, `second_name` d'un contact). Exemple : la compagnie « 9382-9299
+Québec inc. » et son propriétaire. Une valeur vide l'efface ; sans ce champ, il n'est pas touché.
 """
 import hashlib
 import hmac
@@ -65,7 +69,9 @@ def verify_client(raw: bytes, timestamp, signature, now=None) -> dict:
             or req["scope"] not in SCOPES or not req["to_name"]
             or not client_key(req["from_phone"], req["from_name"])):
         raise LinkError(400, "Demande invalide.")
-    if (req["from_name"], req["from_phone"]) == (req["to_name"], req["to_phone"] or req["from_phone"]):
+    if "second_name" in data:
+        req["second_name"] = _text(data.get("second_name"), 120)
+    elif (req["from_name"], req["from_phone"]) == (req["to_name"], req["to_phone"] or req["from_phone"]):
         raise LinkError(400, "Rien à changer.")
     return req
 
@@ -79,22 +85,27 @@ async def apply(db, req, admin_email="", now=None) -> dict:
         raise LinkError(404, "Client introuvable.")
     key = client_key(req["from_phone"], req["from_name"])
     counts = {}
-    for label, collection, name_field, phone_field in (("submissions", db.submissions, "client_name", "client_phone"),
-                                                       ("contacts", db.contacts, "name", "phone")):
+    second = req.get("second_name")  # None : le deuxième nom n'est pas touché
+    for label, collection, name_field, phone_field, second_field in (
+            ("submissions", db.submissions, "client_name", "client_phone", "client_second_name"),
+            ("contacts", db.contacts, "name", "phone", "second_name")):
         rows = await collection.find({"owner_id": {"$in": owners}}).to_list(MAX_ROWS * 5)
         touched = 0
         for row in rows:
             if not in_dealer(row, req["dealer"]) or client_key(row.get(phone_field), row.get(name_field)) != key:
                 continue
             new_phone = req["to_phone"] or str(row.get(phone_field) or "")
-            if (row.get(name_field), str(row.get(phone_field) or "")) == (req["to_name"], new_phone):
+            changes = {}
+            if (row.get(name_field), str(row.get(phone_field) or "")) != (req["to_name"], new_phone):
+                history = [h for h in (row.get("client_previous") or []) if isinstance(h, dict)][-(HISTORY_MAX - 1):]
+                history.append({"name": row.get(name_field) or "", "phone": row.get(phone_field) or "",
+                                "at": now, "by": req["actor"]})
+                changes = {name_field: req["to_name"], phone_field: new_phone, "client_previous": history}
+            if second is not None and _text(row.get(second_field), 120) != second:
+                changes[second_field] = second
+            if not changes:
                 continue
-            history = [h for h in (row.get("client_previous") or []) if isinstance(h, dict)][-(HISTORY_MAX - 1):]
-            history.append({"name": row.get(name_field) or "", "phone": row.get(phone_field) or "",
-                            "at": now, "by": req["actor"]})
-            await collection.update_one({"id": row.get("id"), "owner_id": row.get("owner_id")},
-                                        {"$set": {name_field: req["to_name"], phone_field: new_phone,
-                                                  "client_previous": history}})
+            await collection.update_one({"id": row.get("id"), "owner_id": row.get("owner_id")}, {"$set": changes})
             touched += 1
         counts[label] = touched
     return {"success": True, **counts}
