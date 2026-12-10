@@ -530,6 +530,20 @@ EXPO_PUBLIC_BACKEND_URL=http://localhost:8001
 
 ---
 
+## Identite d'un client corrigee depuis eTradeValue (10 dec. 2026)
+
+`POST /api/etv/crm-client`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET`, prefixe `client:`).
+Service `backend/services/etv_client.py`. Une seule operation pour deux usages :
+
+- **Changer le nom** (achat fait a un autre nom) et **fusionner deux fiches** du meme client :
+  les calculs (`submissions.client_name`, `client_phone`) et les contacts (`contacts.name`, `phone`) du
+  client « de » prennent le nom et le telephone « vers ».
+- Meme client = meme telephone (10 derniers chiffres) ; sans telephone, meme nom.
+- Seulement les fiches des vendeurs de la concession demandee ; un conseiller ne touche que les siennes.
+- Rien n'est efface : chaque fiche garde l'ancien nom et l'ancien telephone dans `client_previous`
+  (date, personne). Aucun calcul ni contact n'est supprime. Rien n'est envoye au client.
+- Tests : `backend/tests/test_etv_client.py`.
+
 ## 7. Flux de donnees
 
 ### Comptant proposé par défaut (subvention gouvernementale)
