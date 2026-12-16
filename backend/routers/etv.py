@@ -33,6 +33,10 @@ class AccountLink(BaseModel):
     password: str
 
 
+class DossierNote(BaseModel):
+    note: str = ""
+
+
 class DesiredPairing(BaseModel):
     stock: str = ""
     label: str = ""
@@ -278,7 +282,7 @@ async def _pending_followups(owner_id: str) -> list:
             items.append({"eval_id": contact.get("etv_eval_id"), "day": step.get("day"), "due": step["due"],
                           "name": contact.get("name"), "phone": contact.get("phone"), "email": contact.get("email"),
                           "trade": contact.get("trade"), "desired": effective_desired(contact),
-                          "advisor": contact.get("etv_advisor")})
+                          "advisor": contact.get("etv_advisor"), "notes": contact.get("notes") or ""})
     return sorted(items, key=lambda item: item["due"])
 
 
@@ -305,6 +309,22 @@ async def complete_followup(eval_id: str, day: int, authorization: Optional[str]
     steps = [{**step, "done": True} if step.get("day") == day else step for step in steps]
     await db.contacts.update_one(key, {"$set": {"followups": steps}})
     return {"success": True}
+
+
+@router.put("/etv/dossiers/{eval_id}/note")
+async def add_dossier_note(eval_id: str, body: DossierNote, authorization: Optional[str] = Header(None)):
+    """Note au dossier d'un client venu d'une reprise (16 déc. 2026), à tout moment, sans attendre
+    une relance. La note va aussi aux copies du même dossier dans la concession. Rien n'est envoyé au client."""
+    user = await get_current_user(authorization)
+    contact = await db.contacts.find_one({"owner_id": user["id"], "etv_eval_id": eval_id})
+    if not contact:
+        raise HTTPException(status_code=404, detail="Dossier introuvable.")
+    note = str(body.note or "").strip()[:etv_crm.NOTE_MAX]
+    if not note:
+        raise HTTPException(status_code=400, detail="Note vide.")
+    actor = str(user.get("etv_username") or user.get("name") or user.get("email") or "")[:80]
+    notes = await etv_crm.note_contact(db, contact, note, actor, datetime.utcnow())
+    return {"success": True, "notes": notes}
 
 
 @router.post("/etv/calendar-link")

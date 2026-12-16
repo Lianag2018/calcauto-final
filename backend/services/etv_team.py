@@ -136,6 +136,7 @@ async def team_crm(db, dealer, admin_email="") -> dict:
             "source": _text(r.get("source"), 40), "created_at": _iso(r.get("created_at")),
             "etv_eval_id": _text(r.get("etv_eval_id"), 64) or None,
             "followups": _pending_followups(r),
+            "notes": _text(r.get("notes"), 1000) or None,
         } for r in contacts],
         "truncated": cut_s or cut_c,
     }

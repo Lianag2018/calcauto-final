@@ -40,6 +40,8 @@ export interface Dossier {
   desired: DossierDesired[];
   /** Vrai quand le véhicule convoité a été jumelé à la main par le conseiller. */
   paired?: boolean;
+  /** Notes du dossier, une ligne datée par note (« [2026-12-16 14:00 UTC · marc] texte »). */
+  notes?: string;
 }
 
 export const dossierFromContact = (contact: any): Dossier | null => {
@@ -54,7 +56,28 @@ export const dossierFromContact = (contact: any): Dossier | null => {
     trade: contact.trade && typeof contact.trade === 'object' ? contact.trade : null,
     desired: Array.isArray(contact.desired) ? contact.desired.filter((d: any) => d && d.stock) : [],
     paired: !!contact.desired_paired,
+    notes: typeof contact.notes === 'string' ? contact.notes : '',
   };
+};
+
+// Notes du dossier, la plus récente d'abord, pour l'affichage.
+export const noteLines = (notes: string | undefined): string[] =>
+  String(notes || '').split('\n').map((line) => line.trim()).filter(Boolean).reverse();
+
+// Ajoute une note au dossier d'une reprise (16 déc. 2026) : à tout moment, sans toucher aux
+// relances. Renvoie les notes à jour, ou null si l'enregistrement a échoué.
+export const addDossierNote = async (
+  headers: Record<string, string>, evalId: string, note: string,
+): Promise<string | null> => {
+  const text = note.trim();
+  if (!evalId || !text) return null;
+  try {
+    const response = await axios.put(
+      `${API_URL}/api/etv/dossiers/${encodeURIComponent(evalId)}/note`, { note: text }, { headers, timeout: 40000 });
+    return typeof response.data?.notes === 'string' ? response.data.notes : null;
+  } catch {
+    return null;
+  }
 };
 
 const instant = (value: string | undefined): number => {
@@ -191,6 +214,7 @@ export interface Followup {
   trade?: DossierTrade | null;
   desired?: DossierDesired[];
   etv_advisor?: string;
+  notes?: string;
 }
 
 export const fetchFollowups = async (headers: Record<string, string>): Promise<Followup[]> => {

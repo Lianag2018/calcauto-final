@@ -27,7 +27,7 @@ import { LanguageSelector } from '../../components/LanguageSelector';
 import { useAuth } from '../../contexts/AuthContext';
 import { TeamReport } from '../../components/TeamReport';
 import { byRecentActivity } from '../../utils/clientOrder';
-import { Dossier, dossierFromContact, evaluationDateLabel, tradeLabel, desiredLabel, queueDossier, syncDossiers, pairDesired, DossierDesired, Followup, fetchFollowups, completeFollowup, followupCalendarUrl } from '../../utils/etvDossier';
+import { Dossier, dossierFromContact, evaluationDateLabel, tradeLabel, desiredLabel, queueDossier, syncDossiers, pairDesired, DossierDesired, Followup, addDossierNote, noteLines, fetchFollowups, completeFollowup, followupCalendarUrl } from '../../utils/etvDossier';
 
 import { API_URL } from '../../utils/api';
 import { RESTORE_KEY, hasFullState, restoreStateFor } from '../../utils/openSubmission';
@@ -412,6 +412,25 @@ export default function ClientsScreen() {
     setClients(prev => prev.map(c => c.dossier?.evalId === evalId
       ? { ...c, dossier: { ...c.dossier, desired: saved.desired, paired: saved.paired } } : c));
     setPairClient(null);
+  };
+
+  // Note au dossier d'une reprise (16 déc. 2026) : à tout moment, sans attendre une relance.
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [noteBusy, setNoteBusy] = useState('');
+  const saveDossierNote = async (evalId: string) => {
+    const draft = (noteDrafts[evalId] || '').trim();
+    if (!draft || noteBusy) return;
+    setNoteBusy(evalId);
+    const notes = await addDossierNote(await getAuthHeaders() as Record<string, string>, evalId, draft);
+    setNoteBusy('');
+    if (notes === null) {
+      const message = lang === 'fr' ? "La note n'a pas été enregistrée. Réessayez." : 'The note was not saved. Try again.';
+      Platform.OS === 'web' ? alert(message) : Alert.alert('Erreur', message);
+      return;
+    }
+    setClients(prev => prev.map(c => c.dossier?.evalId === evalId ? { ...c, dossier: { ...c.dossier, notes } } : c));
+    setFollowups(prev => prev.map(f => f.etv_eval_id === evalId ? { ...f, notes } : f));
+    setNoteDrafts(prev => ({ ...prev, [evalId]: '' }));
   };
 
   const pairChoices = useMemo(() => {
@@ -1146,6 +1165,28 @@ export default function ClientsScreen() {
                     </Text>
                   )}
                 </View>
+                {noteLines(client.dossier.notes).slice(0, 3).map((line, i) => (
+                  <Text key={i} style={styles.dossierLine} data-testid="client-dossier-note">{line}</Text>
+                ))}
+                <View style={styles.importPickRow}>
+                  <TextInput
+                    style={[styles.linkInput, { flex: 1, minWidth: 160 }]}
+                    placeholder={lang === 'fr' ? 'Ajouter une note au dossier' : 'Add a note to the file'}
+                    placeholderTextColor="#8a93a1"
+                    value={noteDrafts[client.dossier.evalId] || ''}
+                    onChangeText={(text) => setNoteDrafts(prev => ({ ...prev, [client.dossier!.evalId]: text }))}
+                    maxLength={500}
+                    data-testid="client-dossier-note-input"
+                  />
+                  <TouchableOpacity
+                    style={[styles.importPickBtn, (!(noteDrafts[client.dossier.evalId] || '').trim() || noteBusy === client.dossier.evalId) && { opacity: 0.5 }]}
+                    onPress={(e) => { e.stopPropagation(); saveDossierNote(client.dossier!.evalId); }}
+                    disabled={!(noteDrafts[client.dossier.evalId] || '').trim() || noteBusy === client.dossier.evalId}
+                    data-testid="client-dossier-note-save"
+                  >
+                    <Text style={styles.importPickText}>{lang === 'fr' ? 'Ajouter la note' : 'Add note'}</Text>
+                  </TouchableOpacity>
+                </View>
                 <TouchableOpacity
                   style={styles.importPickBtn}
                   onPress={(e) => { e.stopPropagation(); openPairing(client); }}
@@ -1233,6 +1274,9 @@ export default function ClientsScreen() {
               </Text>
               {!!dossierFromContact(followup) && !!tradeLabel(dossierFromContact(followup)!) && (
                 <Text style={styles.dossierLine}>{lang === 'fr' ? 'Reprise : ' : 'Trade-in: '}{tradeLabel(dossierFromContact(followup)!)}</Text>
+              )}
+              {!!noteLines(followup.notes)[0] && (
+                <Text style={styles.dossierLine} data-testid="followup-note">{noteLines(followup.notes)[0]}</Text>
               )}
               <View style={styles.importPickRow}>
                 {!!followup.phone && (
