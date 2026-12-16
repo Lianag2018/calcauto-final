@@ -33,6 +33,7 @@ async def get_contacts(authorization: Optional[str] = Header(None)):
         # Le véhicule jumelé par le conseiller passe avant ceux de l'évaluation.
         "desired": effective_desired(c) if c.get("etv_eval_id") else c.get("desired"),
         "desired_paired": bool(c.get("desired_local")),
+        "notes": c.get("notes") or "",
     } for c in contacts]
 
 @router.post("/contacts")

@@ -7,6 +7,9 @@ CalcAuto revérifie tout de son côté :
   - un conseiller ne touche que ses propres relances ; le directeur et l'admin, toute la concession ;
   - « Fait » suit exactement la règle de CalcAuto (suite 2-7-30 jours, double clic ignoré) ;
   - « Plus tard » déplace seulement la date, entre maintenant et un an.
+  - « Note » (16 déc. 2026) ajoute une note datée au dossier sans toucher à la relance. Sur une
+    reprise, la note va à la fiche du client (contact) et à toutes ses copies de la même concession :
+    le conseiller, le directeur et l'admin voient la même note. « Fait » peut aussi porter une note.
 Rien n'est envoyé au client : aucun texto, aucun courriel.
 """
 import hashlib
@@ -22,9 +25,10 @@ from services.etv_team import DEALER_RE, SKEW_SECONDS, _sellers
 from services.followup import is_repeat_done, next_reminder
 
 KINDS = ("submission", "followup")
-ACTIONS = ("done", "snooze")
+ACTIONS = ("done", "snooze", "note")
 SCOPES = ("seller", "manager")
 NOTE_MAX = 500
+NOTES_MAX = 4000
 SNOOZE_MAX_DAYS = 365
 
 
@@ -64,17 +68,37 @@ def verify_action(raw: bytes, timestamp, signature, now=None) -> dict:
     req["day"] = day if isinstance(day, int) and not isinstance(day, bool) else None
     if (not re.fullmatch(DEALER_RE, req["dealer"]) or not req["actor"] or len(req["actor"]) > 80
             or req["scope"] not in SCOPES or req["kind"] not in KINDS or req["action"] not in ACTIONS
-            or not req["id"] or len(req["id"]) > 64 or (req["kind"] == "followup" and req["day"] is None)):
+            or not req["id"] or len(req["id"]) > 64 or (req["kind"] == "followup" and req["day"] is None)
+            or (req["action"] == "note" and not req["note"])):
         raise LinkError(400, "Demande invalide.")
     return req
 
 
-def _with_note(old, note, actor, now):
+def with_note(old, note, actor, now):
+    """Notes du dossier avec une ligne datée de plus (les 4000 derniers caractères) ; None sans note."""
     if not note:
         return None
     line = f"[{now.strftime('%Y-%m-%d %H:%M')} UTC · {actor}] {note}"
     old = str(old or "").strip()
-    return (old + "\n" + line) if old else line
+    return ((old + "\n" + line) if old else line)[-NOTES_MAX:]
+
+
+_with_note = with_note
+
+
+async def note_contact(db, contact, note, actor, now) -> str:
+    """Ajoute la note à la fiche d'un client venu d'une reprise, et à toutes les copies de cette
+    reprise dans la même concession (chaque compte relié a la sienne). Retourne les notes."""
+    notes = with_note(contact.get("notes"), note, actor, now)
+    eval_id = contact.get("etv_eval_id")
+    if eval_id:
+        dealer = contact.get("dealer_slug")
+        query = {"etv_eval_id": eval_id, "dealer_slug": dealer} if dealer else {"id": contact["id"]}
+        await db.contacts.update_many(query, {"$set": {"notes": notes}})
+    else:
+        await db.contacts.update_one({"id": contact["id"], "owner_id": contact.get("owner_id")},
+                                     {"$set": {"notes": notes}})
+    return notes
 
 
 async def act(db, req, admin_email="", now=None) -> dict:
@@ -91,6 +115,14 @@ async def act(db, req, admin_email="", now=None) -> dict:
     until = _parse_until(req["until"], now) if req["action"] == "snooze" else None
     match = {"id": req["id"], "owner_id": owner}
 
+    if req["action"] == "note":
+        if req["kind"] == "followup":
+            notes = await note_contact(db, row, req["note"], req["actor"], now)
+        else:
+            notes = with_note(row.get("notes"), req["note"], req["actor"], now)
+            await db.submissions.update_one(match, {"$set": {"notes": notes}})
+        return {"success": True, "next": None, "notes": notes}
+
     if req["kind"] == "followup":
         steps = row.get("followups") or []
         if not any(isinstance(s, dict) and s.get("day") == req["day"] for s in steps):
@@ -98,12 +130,14 @@ async def act(db, req, admin_email="", now=None) -> dict:
         changed = {"done": True} if req["action"] == "done" else {"due": until, "done": False}
         steps = [{**s, **changed} if isinstance(s, dict) and s.get("day") == req["day"] else s for s in steps]
         await db.contacts.update_one(match, {"$set": {"followups": steps}})
+        if req["note"]:
+            await note_contact(db, row, req["note"], req["actor"], now)
         return {"success": True, "next": until.isoformat() if until else None}
 
     update = {}
-    note = _with_note(row.get("notes"), req["note"], req["actor"], now)
+    note = with_note(row.get("notes"), req["note"], req["actor"], now)
     if note:
-        update["notes"] = note[-4000:]
+        update["notes"] = note
     if req["action"] == "snooze":
         update.update({"reminder_date": until, "reminder_done": False})
         await db.submissions.update_one(match, {"$set": update})

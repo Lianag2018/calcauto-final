@@ -45,6 +45,14 @@ class Col:
                 return SimpleNamespace(matched_count=1)
         return SimpleNamespace(matched_count=0)
 
+    async def update_many(self, q, upd):
+        n = 0
+        for r in self.rows:
+            if self._ok(r, q):
+                r.update(upd["$set"])
+                n += 1
+        return SimpleNamespace(matched_count=n)
+
 
 def _db():
     users = [
@@ -59,8 +67,14 @@ def _db():
          "reminder_date": datetime(2026, 12, 3), "reminder_done": False},
     ]
     contacts = [{"id": "c1", "owner_id": "u2", "source": "etradevalue", "etv_eval_id": "ev-1",
+                 "dealer_slug": "kennebec",
                  "followups": [{"day": 2, "due": datetime(2026, 12, 3), "done": False},
-                               {"day": 7, "due": datetime(2026, 12, 8), "done": False}]}]
+                               {"day": 7, "due": datetime(2026, 12, 8), "done": False}]},
+                # Copie du même dossier chez le directeur (u1), et un dossier d'une autre concession.
+                {"id": "c2", "owner_id": "u1", "source": "etradevalue", "etv_eval_id": "ev-1",
+                 "dealer_slug": "kennebec"},
+                {"id": "c3", "owner_id": "u3", "source": "etradevalue", "etv_eval_id": "ev-1",
+                 "dealer_slug": "weedon"}]
     return SimpleNamespace(users=Col(users), submissions=Col(subs), contacts=Col(contacts))
 
 
@@ -133,6 +147,42 @@ def test_relance_evaluation_fait_et_plus_tard():
         run(c.act(db, req(actor="julie", kind="followup", id="c1", day=30), now=NOW))
 
 
+def test_note_sur_une_reprise_sans_toucher_la_relance():
+    """16 déc. 2026 : la note va à la fiche du client et à ses copies de la concession seulement."""
+    db = _db()
+    out = run(c.act(db, req(actor="julie", kind="followup", id="c1", day=2, action="note",
+                            note="Veut attendre le printemps"), now=NOW))
+    c1, c2, c3 = db.contacts.rows
+    assert c1["notes"] == "[2026-12-04 15:00 UTC · julie] Veut attendre le printemps"
+    assert c2["notes"] == c1["notes"] and "notes" not in c3
+    assert c1["followups"][0]["done"] is False and out["next"] is None and out["notes"] == c1["notes"]
+
+
+def test_fait_avec_note_sur_une_reprise():
+    db = _db()
+    run(c.act(db, req(actor="julie", kind="followup", id="c1", day=2, note="Rappelé, pas répondu"), now=NOW))
+    c1 = db.contacts.rows[0]
+    assert c1["followups"][0]["done"] is True and c1["notes"].endswith("Rappelé, pas répondu")
+
+
+def test_note_sur_un_calcul_garde_la_relance():
+    db = _db()
+    run(c.act(db, req(action="note", note="Conjointe doit voir le camion"), now=NOW))
+    s1 = db.submissions.rows[0]
+    assert s1["notes"].endswith("· marc] Conjointe doit voir le camion")
+    assert s1["followup_step"] == 0 and s1["reminder_date"] == datetime(2026, 12, 3)
+
+
+def test_note_reste_dans_les_droits():
+    with pytest.raises(LinkError):  # pas sa relance
+        run(c.act(_db(), req(actor="marc", kind="followup", id="c1", day=2, action="note", note="x"), now=NOW))
+
+
+def test_notes_gardent_les_4000_derniers_caracteres():
+    long = c.with_note("a" * 5000, "fin", "marc", NOW)
+    assert len(long) == 4000 and long.endswith("fin")
+
+
 def _signed(body, stamp, secret=SECRET):
     raw = json.dumps(body).encode()
     return raw, sign(secret.encode(), f"crm:{stamp}:{hashlib.sha256(raw).hexdigest()}")
@@ -149,7 +199,10 @@ def test_signature(monkeypatch):
         c.verify_action(raw, str(stamp), _signed(body, stamp, "x" * 40)[1])
     with pytest.raises(LinkError):
         c.verify_action(raw, str(stamp - 1000), sig)
-    for bad in ({**body, "scope": "dieu"}, {**body, "kind": "autre"}, {**body, "day": None}, {**body, "dealer": "../x"}):
+    raw, sig = _signed({**body, "action": "note", "note": "Rappeler samedi"}, stamp)
+    assert c.verify_action(raw, str(stamp), sig)["action"] == "note"
+    for bad in ({**body, "scope": "dieu"}, {**body, "kind": "autre"}, {**body, "day": None}, {**body, "dealer": "../x"},
+                {**body, "action": "note", "note": "  "}):
         raw, sig = _signed(bad, stamp)
         with pytest.raises(LinkError):
             c.verify_action(raw, str(stamp), sig)

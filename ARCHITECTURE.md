@@ -609,6 +609,21 @@ Corps : `dealer`, `actor` (nom eTradeValue), `scope` (`seller` ou `manager`), `k
 (entre maintenant et un an). Une note s'ajoute a la fin des notes, datee et signee, sans effacer les anciennes.
 Rien n'est envoye au client. Essais : `tests/test_etv_crm.py`.
 
+**Note au dossier d'une reprise (16 dec. 2026).** Regle de Daniel : chaque client passe par une reprise est
+visible au CRM des la reprise ; seules les alertes (2, 7, 15 jours) sont programmees. Avant, une relance
+d'evaluation ne gardait aucune note (seuls les calculs en avaient).
+- Action `note` de `POST /api/etv/crm-action` : ajoute la note sans toucher a la relance (note obligatoire,
+  sinon 400). Sur une relance d'evaluation (`followup`), « Fait » et « Plus tard » acceptent aussi une note.
+- `PUT /api/etv/dossiers/{eval_id}/note` (`{note}`) : depuis l'ecran Clients de CalcAuto, sur le dossier du
+  compte connecte seulement (404 sinon). Signee du nom eTradeValue du compte.
+- `etv_crm.note_contact` ecrit la note dans `contacts.notes` de TOUTES les copies de la reprise dans la meme
+  concession (`etv_eval_id` + `dealer_slug`) : conseiller, directeur et admin voient la meme note. La recopie
+  des dossiers (`etv_sync`) ne touche jamais `notes`. 4000 derniers caracteres gardes (`with_note`).
+- Lu par : `GET /contacts` (`notes`), `GET /etv/followups` (`notes`), `etv_team.team_crm` (contacts, `notes`).
+- Ecran Clients : dans la boite « Evaluation eTradeValue », les 3 dernieres notes, un champ « Ajouter une note
+  au dossier » et le bouton « Ajouter la note » ; la derniere note s'affiche aussi sous la relance.
+- Essais : `tests/test_etv_crm.py`, `tests/test_etv_dossier_note.py`, `tests/test_etv_team.py`.
+
 ### Flux d'une soumission envoyee par courriel vers le CRM
 
 ```

@@ -71,7 +71,7 @@ def _db():
     ]
     contacts = [
         {"id": "c1", "owner_id": "u1", "name": "Luc", "phone": "4185550101", "source": "etv", "etv_eval_id": "ev-1",
-         "created_at": datetime(2026, 11, 30)},
+         "created_at": datetime(2026, 11, 30), "notes": "[2026-12-16 14:00 UTC · marc] Rappeler samedi"},
         {"id": "c2", "owner_id": "u3", "name": "Weedon", "created_at": datetime(2026, 11, 30)},
     ]
     return SimpleNamespace(users=Col(users), submissions=Col(subs), contacts=Col(contacts))
@@ -94,6 +94,7 @@ def test_seulement_la_concession_jamais_demo_ni_autre(monkeypatch):
     assert "calculator_state" not in s1 and "owner_id" not in s1
     assert out["submissions"][1]["seller"] == "admin" and out["submissions"][1]["seller_name"] == "Proprietaire"
     assert out["contacts"][0]["etv_eval_id"] == "ev-1"
+    assert out["contacts"][0]["notes"].endswith("Rappeler samedi")  # note du dossier de reprise (16 déc.)
     assert out["truncated"] is False
 
 
