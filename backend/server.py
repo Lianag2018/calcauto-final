@@ -88,6 +88,9 @@ async def keep_imported_data_files():
         logger.warning(f"[DataStore] relecture depuis la base impossible: {e}")
     data_store.snapshot(data_dir)
     app.state.data_store_task = asyncio.create_task(data_store.watch(db, data_dir, logger))
+    # Page « Loans » : recalcul 1 jour après un dépôt de PDF et le 17 du mois (services/etv_loans.py)
+    from services import etv_loans
+    app.state.loans_task = asyncio.create_task(etv_loans.watch(db))
 
 
 @app.on_event("startup")
