@@ -49,6 +49,7 @@ import {
   extraKmReduction, HIGH_KM_OPTIONS,
   LeaseInputs 
 } from '../../utils/leaseCalculator';
+import { isLuxuryTaxExempt } from '../../utils/luxuryTax';
 import type { FinancingRates, VehicleProgram, PaymentComparison, CalculationResult, LocalResult, ProgramPeriod, PaymentFrequency } from '../../types/calculator';
 // Extracted components and styles
 import { EventBanner } from '../../components/EventBanner';
@@ -398,6 +399,7 @@ export default function HomeScreen() {
     montantDuEchange,
     accessories,
     rabaisConcess: leaseRabaisConcess,
+    vehicleModel: selectedInventory?.model || '',
     loyaltyRate: activeLoyaltyRate,
     loyaltyBonus,
     offersBeforeTax,
@@ -861,6 +863,8 @@ export default function HomeScreen() {
     const tradeOwed = parseFloat(montantDuEchange) || 0;
     const soldeReporte = parseFloat(leaseSoldeReporte) || 0;
     const totalAccessoires = accessories.reduce((sum: number, acc: {description: string; price: string}) => sum + (parseFloat(acc.price) || 0), 0);
+    // Taxe de luxe fédérale au-delà de 100 000 $, sauf Ram 2500 à 5500 (règle du 18 déc. 2026)
+    const luxuryTaxApplies = !isLuxuryTaxExempt(selectedProgram.model, selectedInventory?.model);
 
     const baseInputs: Omit<LeaseInputs, 'rate' | 'leaseCash'> = {
       price,
@@ -876,6 +880,7 @@ export default function HomeScreen() {
       tradeOwed,
       comptant,
       bonusCash,
+      luxuryTaxApplies,
     };
 
     const results: any = {
@@ -936,6 +941,7 @@ export default function HomeScreen() {
           tradeOwed,
           comptant,
           bonusCash,
+          luxuryTaxApplies,
         };
 
         if (altRate !== null) {
@@ -960,7 +966,7 @@ export default function HomeScreen() {
     setBestLeaseOption(bestOption);
     setLeaseAnalysisGrid(grid);
   }, [showLease, selectedProgram, vehiclePrice, leaseTerm, leaseKmPerYear, leaseResiduals, leaseRates, residualVehicle, 
-      programBonus, leaseOffersAfterTax, leaseOffersBeforeTax, stdRateCashChecked, comptantTxInclus, fraisDossier, taxePneus, fraisRDPRM, prixEchange, montantDuEchange, accessories, leasePdsf, leaseSoldeReporte, leaseRabaisConcess, selectedInventory?.body_style]);
+      programBonus, leaseOffersAfterTax, leaseOffersBeforeTax, stdRateCashChecked, comptantTxInclus, fraisDossier, taxePneus, fraisRDPRM, prixEchange, montantDuEchange, accessories, leasePdsf, leaseSoldeReporte, leaseRabaisConcess, selectedInventory?.body_style, selectedInventory?.model]);
 
   // Filter programs when year or brand changes
   useEffect(() => {
@@ -1537,6 +1543,7 @@ export default function HomeScreen() {
                 <div style="flex:1;border:2px solid ${leaseResult.bestLease === 'standard' ? '#FFD700' : '#ddd'};border-radius:10px;padding:10px;">
                   <div style="font-size:12px;font-weight:700;color:#E65100;">Std + Lease Cash ${leaseResult.bestLease === 'standard' ? '<span style="background:#FFD700;color:#000;font-size:9px;padding:1px 5px;border-radius:6px;">✓</span>' : ''}</div>
                   <div style="font-size:10px;color:#666;">Taux: ${leaseResult.standard.rate}% | Cash: -${fmt(leaseResult.standard.leaseCash)} $</div>
+                  ${leaseResult.standard.luxuryTax > 0 ? `<div style="font-size:10px;color:#666;">${lang === 'fr' ? 'Taxe de luxe fédérale' : 'Federal luxury tax'}: ${fmt2(leaseResult.standard.luxuryTax)} $</div>` : ''}
                   <div style="background:#fff8e1;border-radius:6px;padding:8px;text-align:center;margin-top:6px;">
                     <div style="font-size:20px;font-weight:700;color:#E65100;">${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.weeklyBeforeTax : paymentFrequency === 'biweekly' ? leaseResult.standard.biweeklyBeforeTax : leaseResult.standard.monthlyBeforeTax)} $ <span style="font-size:10px;font-weight:400;color:#666;">${lang === 'fr' ? 'avant taxes' : 'before tax'}</span></div>
                     <div style="font-size:10px;color:#666;">TPS: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.tpsOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.standard.tpsOnPayment * 12/26 : leaseResult.standard.tpsOnPayment)} $ | TVQ: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.standard.tvqOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.standard.tvqOnPayment * 12/26 : leaseResult.standard.tvqOnPayment)} $</div>
@@ -1548,6 +1555,7 @@ export default function HomeScreen() {
                 <div style="flex:1;border:2px solid ${leaseResult.bestLease === 'alternative' ? '#FFD700' : '#ddd'};border-radius:10px;padding:10px;">
                   <div style="font-size:12px;font-weight:700;color:#0277BD;">Taux Alternatif ${leaseResult.bestLease === 'alternative' ? '<span style="background:#FFD700;color:#000;font-size:9px;padding:1px 5px;border-radius:6px;">✓</span>' : ''}</div>
                   <div style="font-size:10px;color:#666;">Taux: ${leaseResult.alternative.rate}% | Cash: ${leaseResult.alternative.leaseCash > 0 ? `-${fmt(leaseResult.alternative.leaseCash)} $` : '$0'}</div>
+                  ${leaseResult.alternative.luxuryTax > 0 ? `<div style="font-size:10px;color:#666;">${lang === 'fr' ? 'Taxe de luxe fédérale' : 'Federal luxury tax'}: ${fmt2(leaseResult.alternative.luxuryTax)} $</div>` : ''}
                   <div style="background:#e3f2fd;border-radius:6px;padding:8px;text-align:center;margin-top:6px;">
                     <div style="font-size:20px;font-weight:700;color:#0277BD;">${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.weeklyBeforeTax : paymentFrequency === 'biweekly' ? leaseResult.alternative.biweeklyBeforeTax : leaseResult.alternative.monthlyBeforeTax)} $ <span style="font-size:10px;font-weight:400;color:#666;">${lang === 'fr' ? 'avant taxes' : 'before tax'}</span></div>
                     <div style="font-size:10px;color:#666;">TPS: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.tpsOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.alternative.tpsOnPayment * 12/26 : leaseResult.alternative.tpsOnPayment)} $ | TVQ: ${fmt2(paymentFrequency === 'weekly' ? leaseResult.alternative.tvqOnPayment * 12/52 : paymentFrequency === 'biweekly' ? leaseResult.alternative.tvqOnPayment * 12/26 : leaseResult.alternative.tvqOnPayment)} $</div>
@@ -1794,6 +1802,7 @@ export default function HomeScreen() {
     // Montants de l'option retenue : la feuille doit s'additionner de haut en bas
     const principalChosen = option === '1' ? (localResult.principalOption1 || 0) : (localResult.principalOption2 || 0);
     const taxesChosen = option === '1' ? (localResult.taxes || 0) : (localResult.taxesOption2 || 0);
+    const luxuryChosen = option === '1' ? (localResult.luxuryTaxOption1 || 0) : (localResult.luxuryTaxOption2 || 0);
     const accessoriesTotal = accessories.reduce((sum: number, acc: any) => sum + (parseFloat(acc.price) || 0), 0);
     const savingsAmt = localResult.savings || 0;
     // Le montant en gros est toujours celui AVANT taxes ; le versement taxes incluses est inscrit dessous (2 déc. 2026).
@@ -2029,6 +2038,7 @@ export default function HomeScreen() {
                 ${rdprm > 0 ? row('RDPRM', fmt(rdprm) + ' $') : ''}
                 ${pareBrise > 0 ? row(F ? 'Assurance pare-brise' : 'Windshield insurance', fmt2(pareBrise) + ' $') : ''}
                 ${divers > 0 ? row(F ? 'Frais divers' : 'Other fees', fmt2(divers) + ' $') : ''}
+                ${luxuryChosen > 0 ? row(F ? 'Taxe de luxe fédérale' : 'Federal luxury tax', fmt2(luxuryChosen) + ' $') : ''}
                 ${(valeurEchange > 0 || tradeOwed > 0) ? tradeFacts(clientTrade(), lang).map(f => row(esc(f.label), esc(f.value))).join('') : ''}
                 ${valeurEchange > 0 ? row(F ? "Valeur d'échange" : 'Trade-in value', '−' + fmt(valeurEchange) + ' $', 'good') : ''}
                 ${taxesChosen > 0 ? row(F ? 'Taxes (TPS + TVQ)' : 'Taxes (GST + QST)', fmt2(taxesChosen) + ' $') : ''}
@@ -3664,6 +3674,12 @@ export default function HomeScreen() {
                       <Text style={styles.optionDetailValue}>{formatCurrency(selectedProgram.consumer_cash)}</Text>
                     </View>
                   )}
+                  {(localResult.luxuryTaxOption1 || 0) > 0 && (
+                    <View style={styles.optionDetail}>
+                      <Text style={styles.optionDetailLabel}>{lang === 'fr' ? 'Taxe de luxe fédérale' : 'Federal luxury tax'}:</Text>
+                      <Text style={styles.optionDetailValue}>{formatCurrencyDecimal(localResult.luxuryTaxOption1 || 0)}</Text>
+                    </View>
+                  )}
                   <View style={styles.optionDetail}>
                     <Text style={styles.optionDetailLabel}>{t.results.financedCapital}:</Text>
                     <Text style={styles.optionDetailValue}>{formatCurrency(localResult.principalOption1)}</Text>
@@ -3706,6 +3722,12 @@ export default function HomeScreen() {
                         <Text style={styles.optionDetailLabel}>{t.results.rebate}:</Text>
                         <Text style={styles.optionDetailValue}>{selectedProgram.alternative_consumer_cash > 0 ? formatCurrency(selectedProgram.alternative_consumer_cash) : '$0'}</Text>
                       </View>
+                      {(localResult.luxuryTaxOption2 || 0) > 0 && (
+                        <View style={styles.optionDetail}>
+                          <Text style={styles.optionDetailLabel}>{lang === 'fr' ? 'Taxe de luxe fédérale' : 'Federal luxury tax'}:</Text>
+                          <Text style={styles.optionDetailValue}>{formatCurrencyDecimal(localResult.luxuryTaxOption2 || 0)}</Text>
+                        </View>
+                      )}
                       <View style={styles.optionDetail}>
                         <Text style={styles.optionDetailLabel}>{t.results.financedCapital}:</Text>
                         <Text style={styles.optionDetailValue}>{formatCurrency(localResult.principalOption2)}</Text>
@@ -4126,6 +4148,12 @@ export default function HomeScreen() {
                                 </Text>
                               )}
                             </View>
+                            {leaseResult.standard.luxuryTax > 0 && (
+                              <View style={styles.leaseCardDetail}>
+                                <Text style={styles.leaseCardDetailLabel}>{lang === 'fr' ? 'Taxe de luxe fédérale:' : 'Federal luxury tax:'}</Text>
+                                <Text style={styles.leaseCardDetailValue}>{formatCurrencyDecimal(leaseResult.standard.luxuryTax)}</Text>
+                              </View>
+                            )}
                             <View style={styles.leaseCardDetail}>
                               <Text style={styles.leaseCardDetailLabel}>Total ({leaseTerm} {lang === 'fr' ? 'mois' : 'mo'}):</Text>
                               <Text style={styles.leaseCardTotalValue}>{formatCurrency(leaseResult.standard.total)}</Text>
@@ -4187,6 +4215,12 @@ export default function HomeScreen() {
                                 </Text>
                               )}
                             </View>
+                            {leaseResult.alternative.luxuryTax > 0 && (
+                              <View style={styles.leaseCardDetail}>
+                                <Text style={styles.leaseCardDetailLabel}>{lang === 'fr' ? 'Taxe de luxe fédérale:' : 'Federal luxury tax:'}</Text>
+                                <Text style={styles.leaseCardDetailValue}>{formatCurrencyDecimal(leaseResult.alternative.luxuryTax)}</Text>
+                              </View>
+                            )}
                             <View style={styles.leaseCardDetail}>
                               <Text style={styles.leaseCardDetailLabel}>Total ({leaseTerm} {lang === 'fr' ? 'mois' : 'mo'}):</Text>
                               <Text style={styles.leaseCardTotalValue}>{formatCurrency(leaseResult.alternative.total)}</Text>

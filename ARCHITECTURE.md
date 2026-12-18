@@ -1149,3 +1149,29 @@ Tests : `backend/tests/test_etv_sync.py` (6).
 - `utils/openSubmission.ts` construit cet état (complet, ou partiel pour un ancien calcul) ; partagé avec `clients.tsx`.
 - `services/open_submission.py` : le conseiller ouvre ses calculs ; le directeur ou l'administrateur
   ouvre ceux de son équipe ; jamais un calcul d'une autre concession (404).
+
+## Taxe de luxe fédérale et code de modèle déduit (18 déc. 2026)
+
+Comparaison avec TAQ Auto (Location SCI) sur tout l'inventaire neuf : deux écarts corrigés.
+
+**Taxe de luxe.** CalcAuto ne la comptait nulle part : les paiements des véhicules de plus de 100 000 $
+(Ram 1500 Limited et RHO, Grand Wagoneer, Wrangler 392) étaient trop bas (ex. 23,59 $ par semaine sur un 1500 RHO).
+- `frontend/utils/luxuryTax.ts` : `computeLuxuryTax(prix)` = le moins élevé de 10 % du prix et de 20 % de l'excédent
+  sur 100 000 $ ; `isLuxuryTaxExempt(...)` : Ram 2500, 3500, 4500, 5500 et châssis-cabines exemptés (règle de Daniel).
+- Location (`utils/leaseCalculator.ts`) : `luxuryTaxApplies` dans `LeaseInputs` ; la taxe est calculée sur
+  prix + accessoires − rabais concess. + frais de dossier − lease cash, puis capitalisée (`computeCapCost`),
+  comme TAQ. Montants vérifiés contre TAQ : 488,52 $ (1500 Limited) et 4 946,52 $ (1500 RHO).
+- Financement (`hooks/useCalculator.ts`) : même taxe ajoutée au montant avant TPS/TVQ, pour chaque option
+  (`luxuryTaxOption1` / `luxuryTaxOption2`), le modèle de l'inventaire choisi étant transmis (`vehicleModel`).
+- Affichage : ligne « Taxe de luxe fédérale » dans les cartes de location et de financement, l'aperçu de location
+  et la feuille de financement imprimée, seulement quand elle est plus grande que 0.
+- Tests : `frontend/tests/luxuryTax.test.ts` (6).
+
+**Code de modèle déduit.** Une fiche d'inventaire sans code (Gladiator Sport 4x4 #46058) laissait le choix entre
+« Gladiator (JTJL98) » et « Gladiator (excluding all JTJL98 models) » : le calcul prenait le taux alternatif
+que TAQ n'offre pas pour la Sport.
+- `services/model_code_suggest.infer_code` : code déduit de la version seulement si le référentiel de l'année
+  n'en connaît qu'un (« Sport 4x4 » → JTJL98). Plusieurs codes possibles (Ram 1500 Big Horn...) : rien n'est deviné.
+- `routers/inventory._attach_program_matches` : quand le programme reste douteux faute de code, on réessaie avec
+  le code déduit ; s'il tranche, `program_match.inferred_code` le note. La fiche elle-même n'est pas modifiée.
+- Tests : `backend/tests/test_code_deduit_version.py` (4).

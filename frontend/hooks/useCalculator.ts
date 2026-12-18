@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { FinancingRates, VehicleProgram, LocalResult } from '../types/calculator';
+import { computeLuxuryTax, isLuxuryTaxExempt } from '../utils/luxuryTax';
 
 // Taux de taxe QC: 5% TPS + 9.975% TVQ
 const TAUX_TAXE = 0.14975;
@@ -76,6 +77,7 @@ interface CalculatorInputs {
   offersBeforeTax?: number;
   deferredPayment?: boolean;
   soldeReporteLocation?: string;
+  vehicleModel?: string;     // Modèle de l'inventaire choisi (taxe de luxe : camions lourds exemptés)
 }
 
 /**
@@ -125,6 +127,7 @@ export function useCalculator(inputs: CalculatorInputs) {
     offersBeforeTax = 0,
     deferredPayment = false,
     soldeReporteLocation = '',
+    vehicleModel = '',
   } = inputs;
 
   const calculateForTerm = useCallback(() => {
@@ -162,7 +165,14 @@ export function useCalculator(inputs: CalculatorInputs) {
     const soldeReporte = parseFloat(soldeReporteLocation) || 0;
 
     // Option 1: Prix + Accessoires + Solde reporté - Consumer Cash - Rabais concess. - valeur echange + frais + dette echange + taxes - comptant - bonus cash
-    const montantAvantTaxesO1 = price + totalAccessoires + soldeReporte - consumerCash - offersBeforeTax - rabais - valeurEchange + fraisTaxables;
+    // Taxe de luxe fédérale (> 100 000 $, sauf Ram 2500 à 5500) : sur le prix vendu avec frais de dossier,
+    // après les rabais avant taxes ; elle est elle-même soumise à la TPS et à la TVQ.
+    const luxuryApplies = !isLuxuryTaxExempt(selectedProgram.model, vehicleModel);
+    const luxuryTaxFor = (cash: number) => luxuryApplies
+      ? computeLuxuryTax(price + totalAccessoires - cash - offersBeforeTax - rabais + dossier)
+      : 0;
+    const luxuryTaxO1 = luxuryTaxFor(consumerCash);
+    const montantAvantTaxesO1 = price + totalAccessoires + soldeReporte - consumerCash - offersBeforeTax - rabais - valeurEchange + fraisTaxables + luxuryTaxO1;
     const taxesO1 = montantAvantTaxesO1 * TAUX_TAXE;
     const principalOption1Brut = montantAvantTaxesO1 + taxesO1 + detteSurEchange;
     const principalOption1 = principalOption1Brut - comptant - bonusCash;
@@ -191,7 +201,8 @@ export function useCalculator(inputs: CalculatorInputs) {
 
     // Option 2: Prix + Solde reporté - Alternative Consumer Cash - Rabais concess. - valeur echange + frais + dette echange + taxes - comptant - bonus cash
     const altConsumerCash = selectedProgram.alternative_consumer_cash || 0;
-    const montantAvantTaxesO2 = price + totalAccessoires + soldeReporte - altConsumerCash - offersBeforeTax - rabais - valeurEchange + fraisTaxables;
+    const luxuryTaxO2 = luxuryTaxFor(altConsumerCash);
+    const montantAvantTaxesO2 = price + totalAccessoires + soldeReporte - altConsumerCash - offersBeforeTax - rabais - valeurEchange + fraisTaxables + luxuryTaxO2;
     const taxesO2 = montantAvantTaxesO2 * TAUX_TAXE;
     const principalOption2Brut = montantAvantTaxesO2 + taxesO2 + detteSurEchange;
     // La prime (Bonus Cash, après taxes) se combine aussi avec l'option 2.
@@ -246,6 +257,8 @@ export function useCalculator(inputs: CalculatorInputs) {
       fraisTaxables,
       taxes: taxesO1,
       taxesOption2: taxesO2,
+      luxuryTaxOption1: luxuryTaxO1,
+      luxuryTaxOption2: luxuryTaxO2,
       echangeNet,
       comptant,
       bonusCash,
@@ -253,7 +266,7 @@ export function useCalculator(inputs: CalculatorInputs) {
       deferredActive: canDefer,
       soldeReporte,
     });
-  }, [selectedProgram, vehiclePrice, selectedTerm, customBonusCash, comptantTxInclus, fraisDossier, taxePneus, fraisRDPRM, fraisAutres, prixEchange, montantDuEchange, accessories, rabaisConcess, loyaltyRate, loyaltyBonus, offersBeforeTax, deferredPayment, soldeReporteLocation]);
+  }, [selectedProgram, vehiclePrice, selectedTerm, customBonusCash, comptantTxInclus, fraisDossier, taxePneus, fraisRDPRM, fraisAutres, prixEchange, montantDuEchange, accessories, rabaisConcess, loyaltyRate, loyaltyBonus, offersBeforeTax, deferredPayment, soldeReporteLocation, vehicleModel]);
 
   useEffect(() => {
     calculateForTerm();
