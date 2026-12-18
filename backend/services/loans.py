@@ -118,6 +118,23 @@ def weekly_payment(price: float, pdsf: float, lease_cash: float, rate: float, te
     return max(0.0, pmt_advance(net, residual, rate, term, 52)), lux
 
 
+def lease_breakdown(price: float, lease_cash: float, rate: float, term: int, residual_pct: float, km: int,
+                    bonus_after_tax: float, rebate_before_tax: float, lux_applies: bool) -> Dict[str, float]:
+    """Tous les montants du loan retenu, ligne par ligne (demande de Daniel, 18 déc. 2026)."""
+    lux = luxury_tax(price - rebate_before_tax + FRAIS_DOSSIER + TAQ_FEE_IN_LUX_BASE - lease_cash) if lux_applies else 0.0
+    cap = price - rebate_before_tax + FRAIS_DOSSIER + lux - lease_cash
+    net = cap - bonus_after_tax
+    residual = price * residual_pct / 100 - max(0, km - 24000) * (term / 12) * 0.12
+    r2 = lambda x: round(x, 2)
+    return {"price": r2(price), "rebates_before_tax": r2(rebate_before_tax), "fees": FRAIS_DOSSIER,
+            "luxury_tax": r2(lux), "lease_cash": r2(lease_cash), "cap_cost": r2(cap),
+            "rebates_after_tax": r2(bonus_after_tax), "net_cap_cost": r2(net),
+            "residual_pct": residual_pct, "residual_value": r2(residual), "rate": rate, "term": term, "km": km,
+            "monthly": r2(max(0.0, pmt_advance(net, residual, rate, term, 12))),
+            "biweekly": r2(max(0.0, pmt_advance(net, residual, rate, term, 26))),
+            "weekly": r2(max(0.0, pmt_advance(net, residual, rate, term, 52)))}
+
+
 def _best(ctx: Dict[str, Any], bonus: float, before: float, option: Optional[str] = None) -> Optional[Dict[str, Any]]:
     best = None
     for km in KM_OPTIONS:
@@ -253,6 +270,8 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
                      "weekly": best["weekly"], "option": "Alternatif" if best["option"] == "Alt" else "Standard",
                      "rate": best["rate"], "term": best["term"], "km": best["km"], "residual_pct": best["residual_pct"],
                      "luxury_tax": best["luxury_tax"], "rebates": rebates,
+                     "details": lease_breakdown(base["price"], best["lease_cash"], best["rate"], best["term"],
+                                                best["residual_pct"], best["km"], after, before, ctx["lux_applies"]),
                      "rebates_total": round(sum(r["amount"] for r in rebates), 2),
                      "other_option": other and {"option": "Standard" if other["option"] == "Std" else "Alternatif",
                                                 "weekly": other["weekly"], "rate": other["rate"], "term": other["term"],

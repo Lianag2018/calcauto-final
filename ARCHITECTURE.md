@@ -582,6 +582,8 @@ Règle en place : Fiat 500 (tous les modèles « 500… »), 7 000 $ taxes inclu
 personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAuto sont fermees s'il est desactive.
 
 ### Page « Loans » d'eTradeValue : meilleure location par stock (18 dec. 2026, demande de Daniel)
+
+- **Détail du loan** (18 déc. 2026) : chaque ligne porte `details` (prix, rabais avant taxes, frais, taxe de luxe, lease cash, coût capitalisé, rabais après taxes, coût net, résiduel en % et en $, taux, terme, km, mensuel, aux 2 semaines, semaine) : `services/loans.lease_breakdown`, même formule que `weekly_payment`.
 `POST /api/etv/loans {action, dealer, username, brands, rules}`, appele par eTradeValue seulement (signature
 `CALCAUTO_LINK_SECRET`, prefixe `loans:` sur l'heure et le corps). eTradeValue a deja verifie que la personne
 est admin de cette concession. Actions : `get` (dernier calcul garde, recalcul lance s'il est du), `refresh`

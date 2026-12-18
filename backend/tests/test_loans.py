@@ -174,3 +174,14 @@ def test_admin_rules_are_cleaned():
                        {"label": "trop", "amount": 999999}, "pas un dict"])
     assert out == [{"label": "Subvention gouv.", "brand": "Fiat", "model": "500e", "year": "", "amount": 7000.0,
                     "after_tax": True, "active": True}]
+
+
+def test_every_amount_of_the_chosen_loan_is_listed():
+    row = build([vehicle("47061", ("Ram", "1500", "Express"), "tx", 72140)])["47061"]
+    d = row["details"]
+    assert d["weekly"] == row["weekly"] and d["term"] == row["term"] and d["rate"] == row["rate"]
+    assert d["price"] == 72140 and d["fees"] == 259.95 and d["rebates_after_tax"] == 2000
+    assert d["cap_cost"] == round(72140 + 259.95 + d["luxury_tax"] - d["lease_cash"], 2)
+    assert d["net_cap_cost"] == round(d["cap_cost"] - 2000, 2)
+    assert d["residual_value"] == round(72140 * d["residual_pct"] / 100, 2)
+    assert d["monthly"] > d["biweekly"] > d["weekly"] > 0
