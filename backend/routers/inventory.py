@@ -15,7 +15,7 @@ from routers.invoice import get_full_vehicle_info, _CODE_PROGRAM_MAPPING
 from product_code_lookup import codes_for_year, dated_identity, lookup_product_code
 from services.program_matching import describe_vehicle, match_program, is_model_code
 from services.model_code_suggest import (
-    trim_from_title, suggest_codes, trims_of_program, known_trims, is_known_code)
+    trim_from_title, suggest_codes, trims_of_program, known_trims, is_known_code, infer_code)
 import httpx
 from services import invoice_costs
 from services.shared_inventory import SHARED_OWNER, calc_price, drop_stale_shared
@@ -293,9 +293,26 @@ async def _attach_program_matches(vehicles: List[Dict[str, Any]], user: Optional
     if not programs or not vehicles:
         return
     options = await _options_by_stock([v.get("stock_no") for v in vehicles if v.get("stock_no")], user)
+    reference: Optional[Dict[str, Dict[str, Any]]] = None
     for vehicle in vehicles:
-        described = _vehicle_for_matching(vehicle, options.get(vehicle.get("stock_no"), []))
-        vehicle["program_match"] = _match_summary(match_program(described, programs), programs)
+        own_options = options.get(vehicle.get("stock_no"), [])
+        result = match_program(_vehicle_for_matching(vehicle, own_options), programs)
+        inferred = ""
+        if not result["certain"] and "code de produit" in result["reason"]:
+            # Fiche sans code : si sa version ne laisse qu'un code possible
+            # (Gladiator Sport 4x4 -> JTJL98), on départage avec ce code.
+            if reference is None:
+                reference = await _reference_codes()
+            code = infer_code(codes_for_year(reference, vehicle.get("year")), vehicle.get("brand"),
+                              vehicle.get("model"), vehicle.get("trim") or _title_trim(vehicle),
+                              vehicle.get("body_style") or "")
+            if code:
+                retry = match_program(_vehicle_for_matching(dict(vehicle, model_code=code), own_options), programs)
+                if retry["certain"]:
+                    result, inferred = retry, code
+        vehicle["program_match"] = _match_summary(result, programs)
+        if inferred:
+            vehicle["program_match"]["inferred_code"] = inferred
 
 
 async def _save_options(stock_no: str, options: List[Dict[str, Any]], user: Dict[str, Any]) -> None:

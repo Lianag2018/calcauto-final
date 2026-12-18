@@ -98,6 +98,23 @@ def suggest_codes(master: Dict[str, Dict[str, Any]], brand: Any, model: Any,
     return found
 
 
+_DRIVE_WORDS = re.compile(r'(?<![a-z0-9])(4x4|4x2|4wd|2wd|awd|rwd|fwd)(?![a-z0-9])', re.IGNORECASE)
+
+
+def infer_code(master: Dict[str, Dict[str, Any]], brand: Any, model: Any,
+               trim: Any, cab: Any = '') -> str:
+    """Code de modèle d'une fiche qui n'en a pas, seulement quand la version ne
+    laisse qu'un code possible dans le référentiel de l'année (Gladiator
+    « Sport 4x4 » 2026 -> JTJL98). Sinon '' : le conseiller choisit le code.
+    Sert à départager les lignes de programme écrites par code de produit."""
+    trim = str(trim or '').strip()
+    if not trim:
+        return ''
+    bare = re.sub(r'\s+', ' ', _DRIVE_WORDS.sub(' ', trim)).strip()
+    codes = {c['code'] for c in suggest_codes(master, brand, model, [trim, bare], cab, drive_kind(trim))}
+    return codes.pop() if len(codes) == 1 else ''
+
+
 def trims_of_program(program: Optional[Dict[str, Any]]) -> List[str]:
     """'Tradesman, Express, Warlock' -> ['Tradesman', 'Express', 'Warlock']."""
     text = re.sub(r'\([^)]*\)', ' ', (program or {}).get('trim') or '')

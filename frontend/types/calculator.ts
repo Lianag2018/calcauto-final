@@ -74,6 +74,8 @@ export interface LocalResult {
   fraisTaxables: number;
   taxes: number;
   taxesOption2?: number;
+  luxuryTaxOption1?: number;
+  luxuryTaxOption2?: number;
   echangeNet: number;
   comptant: number;
   bonusCash: number;

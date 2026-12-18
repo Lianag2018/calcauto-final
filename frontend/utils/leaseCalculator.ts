@@ -4,7 +4,10 @@
  * Validé le 2 mars 2026 — match parfait avec formules SCI
  * Échange, solde reporté, comptant et boni alignés sur TAQ Auto le 17 novembre 2026.
  * Paiements aux deux semaines et à la semaine, et kilométrage de plus de 24 000 km, alignés sur TAQ Auto le même jour.
+ * Taxe de luxe fédérale (sauf camions lourds) alignée sur TAQ Auto le 18 décembre 2026.
  */
+
+import { computeLuxuryTax } from './luxuryTax';
 
 // Constantes fiscales Québec
 const TPS = 0.05;
@@ -47,6 +50,7 @@ export interface LeaseInputs {
   comptant: number;         // Comptant taxes incluses (sa part avant taxes réduit le montant financé)
   bonusCash: number;        // Bonus cash (après taxes) : réduit le montant financé de sa pleine valeur
   kmPerYear?: number;       // Kilométrage par année ; au-delà de 24 000, le résiduel baisse de 0,12 $ par km
+  luxuryTaxApplies?: boolean; // Taxe de luxe fédérale : vrai sauf pour les camions lourds (voir luxuryTax.ts)
 }
 
 export interface LeaseResult {
@@ -70,14 +74,25 @@ export interface LeaseResult {
   rabaisConcess: number;
   coutEmprunt: number;
   fraisDossierOnly: number;
+  luxuryTax: number;
 }
 
 // === Fonctions de calcul ===
 
-/** 1. Coût capitalisé = prix vente + accessoires - rabais concess. + frais dossier - lease cash */
+/**
+ * Taxe de luxe capitalisée dans la location : calculée sur le prix vendu
+ * (prix + accessoires - rabais concess. + frais de dossier - lease cash), comme TAQ.
+ */
+export function leaseLuxuryTax(inputs: LeaseInputs): number {
+  if (!inputs.luxuryTaxApplies) return 0;
+  const sellingPrice = inputs.price + inputs.totalAccessoires - inputs.rabaisConcess;
+  return computeLuxuryTax(sellingPrice + inputs.fraisDossier - inputs.leaseCash);
+}
+
+/** 1. Coût capitalisé = prix vente + accessoires - rabais concess. + frais dossier - lease cash + taxe de luxe */
 export function computeCapCost(inputs: LeaseInputs): number {
   const sellingPrice = inputs.price + inputs.totalAccessoires - inputs.rabaisConcess;
-  return sellingPrice + inputs.fraisDossier - inputs.leaseCash;
+  return sellingPrice + inputs.fraisDossier - inputs.leaseCash + leaseLuxuryTax(inputs);
 }
 
 /** 2. Solde reporté net : une dette s'ajoute telle quelle, qu'elle soit entrée en positif ou en négatif. */
@@ -194,6 +209,7 @@ export function computeLeasePayment(inputs: LeaseInputs): LeaseResult {
     rabaisConcess: inputs.rabaisConcess,
     coutEmprunt: Math.round(financeCharge * inputs.term * 100) / 100,
     fraisDossierOnly: inputs.fraisDossier,
+    luxuryTax: leaseLuxuryTax(inputs),
   };
 }
 
