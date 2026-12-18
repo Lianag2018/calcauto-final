@@ -1,0 +1,284 @@
+"""Page « Loans » : la location la moins chère de chaque véhicule neuf de l'inventaire.
+
+Pour chaque véhicule : la ligne de programme déjà associée par l'inventaire, la ligne de
+location et la ligne du guide résiduel (mêmes choix que le calculateur, voir
+lease_lookup.py), puis tous les termes et kilométrages de la fiche résiduelle, au taux
+alternatif et au taux standard avec Lease Cash. Le paiement à la semaine avant taxes le
+plus bas est gardé ; le paiement de l'autre option est donné pour comparer.
+
+Rabais :
+- Lease Cash de la ligne de location (taux standard : Lease Cash + Lease Cash du taux
+  standard ; taux alternatif : Alternative Lease Cash).
+- Offres spéciales du programme permises en location (type de vente « L ») et dont la
+  condition couvre le véhicule. Une offre de fidélité (clientèle visée) est montrée à part,
+  jamais incluse : le conseiller la coche seulement si le client y a droit. Une offre sans
+  clientèle visée (ex. 2618H1, boni des Fêtes) s'applique à tous.
+- Rabais ajoutés par l'admin (ex. subvention gouvernementale), par marque, modèle et année.
+- Jamais le crédit de livraison (Delivery Credit).
+
+Taxe de luxe : sauf camions lourds (2500 à 5500, châssis-cabine), base = prix + frais de
+dossier + 77,65 $ (frais TAQ) − lease cash, comme la feuille validée le 18 déc. 2026.
+
+Fonctions pures : aucune lecture ni écriture de base ici.
+"""
+import re
+from datetime import datetime, timedelta
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from services.lease_lookup import (find_rate_entry, find_residual_vehicle, is_luxury_tax_exempt, km_adjustment,
+                                   lease_cash_for, luxury_tax, residual_candidates)
+from services.lease_math import pmt_advance
+
+FRAIS_DOSSIER = 259.95
+TAQ_FEE_IN_LUX_BASE = 77.65
+KM_OPTIONS = (12000, 18000, 24000)
+STAGE_LABELS = {"en_stock": "En stock (DealerConnect)", "en_route": "En transit",
+                "en_construction": "En construction", "commande": "Commandé (planifié)"}
+# Une fiche entrée à la main et pas touchée depuis ce nombre de jours n'est plus crue.
+MANUAL_STALE_DAYS = 45
+DAY_OF_MONTH = 17
+DELAY_AFTER_DEPOSIT = timedelta(days=1)
+
+
+def _num(value: Any) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _low(value: Any) -> str:
+    return str(value or "").lower()
+
+
+# === Offres spéciales ===
+
+def is_loyalty(offer: Dict[str, Any]) -> bool:
+    """Offre réservée à une clientèle (fidélité, conquête) : jamais incluse d'office."""
+    return bool(str(offer.get("eligible_customers") or "").strip()) or "loyalty" in _low(offer.get("name"))
+
+
+def _allows_lease(offer: Dict[str, Any]) -> bool:
+    types = [str(t).upper() for t in (offer.get("sale_types") or [])]
+    return not types or "L" in types
+
+
+def _excluded_words(condition: str) -> List[str]:
+    found = re.search(r"\b(?:excluding|excludes|excl\.?|non)\s+([^)]*)", _low(condition))
+    if not found:
+        return []
+    return [w for w in re.split(r"[^a-z0-9]+", found.group(1)) if len(w) > 2 and w not in {"models", "model", "and"}]
+
+
+def offer_covers(offer: Dict[str, Any], vehicle: Dict[str, Any]) -> bool:
+    """La condition écrite de l'offre exclut-elle cette version ? (ex. « excluding Tradesman »)."""
+    words = set(re.split(r"[^a-z0-9]+", _low(f"{vehicle.get('trim')} {vehicle.get('model')}")))
+    return not any(w in words for w in _excluded_words(offer.get("condition") or ""))
+
+
+def program_offers(program: Dict[str, Any], vehicle: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    out = {"all": [], "loyalty": []}
+    for offer in program.get("special_offers") or []:
+        amount = _num(offer.get("amount"))
+        if amount <= 0 or not _allows_lease(offer) or not offer_covers(offer, vehicle):
+            continue
+        item = {"code": str(offer.get("code") or ""), "label": str(offer.get("name") or "Rabais"), "amount": amount,
+                "after_tax": str(offer.get("tax") or "after").lower() != "before",
+                "condition": str(offer.get("eligible_customers") or offer.get("condition") or "")[:240]}
+        out["loyalty" if is_loyalty(offer) else "all"].append(item)
+    return out
+
+
+def manual_rebates(rules: Iterable[Dict[str, Any]], vehicle: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Rabais ajoutés par l'admin (subvention, etc.) : marque, modèle (contenu), année facultative."""
+    out = []
+    for rule in rules or []:
+        if not rule.get("active", True) or _num(rule.get("amount")) <= 0:
+            continue
+        if rule.get("brand") and _low(rule["brand"]) != _low(vehicle.get("brand")):
+            continue
+        if rule.get("model") and _low(rule["model"]) not in _low(f"{vehicle.get('model')} {vehicle.get('trim')}"):
+            continue
+        if rule.get("year") and str(rule["year"]) != str(vehicle.get("year")):
+            continue
+        out.append({"code": "", "label": str(rule.get("label") or "Rabais ajouté"), "amount": _num(rule["amount"]),
+                    "after_tax": rule.get("after_tax", True) is not False, "manual": True})
+    return out
+
+
+# === Calcul ===
+
+def weekly_payment(price: float, pdsf: float, lease_cash: float, rate: float, term: int, residual_pct: float,
+                   km: int, bonus_after_tax: float, rebate_before_tax: float, lux_applies: bool) -> Tuple[float, float]:
+    """(paiement à la semaine avant taxes, taxe de luxe) — même formule que le calculateur."""
+    lux = luxury_tax(price - rebate_before_tax + FRAIS_DOSSIER + TAQ_FEE_IN_LUX_BASE - lease_cash) if lux_applies else 0.0
+    cap = price - rebate_before_tax + FRAIS_DOSSIER + lux - lease_cash
+    net = cap - bonus_after_tax
+    residual = pdsf * residual_pct / 100 - max(0, km - 24000) * (term / 12) * 0.12
+    return max(0.0, pmt_advance(net, residual, rate, term, 52)), lux
+
+
+def _best(ctx: Dict[str, Any], bonus: float, before: float, option: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    best = None
+    for km in KM_OPTIONS:
+        for term_key, pct in (ctx["residual"].get("residual_percentages") or {}).items():
+            term = int(term_key)
+            if not pct:
+                continue
+            adj = pct + km_adjustment(ctx["km_adj"], km, term)
+            for name, rates, cash in (("Alt", ctx["rate"].get("alternative_rates"), ctx["alt_cash"]),
+                                      ("Std", ctx["rate"].get("standard_rates"), ctx["std_cash"])):
+                if option and name != option:
+                    continue
+                rate = (rates or {}).get(str(term))
+                if rate is None:
+                    continue
+                pay, lux = weekly_payment(ctx["price"], ctx["price"], cash, rate, term, adj, km, bonus, before,
+                                          ctx["lux_applies"])
+                if best is None or pay < best["weekly"] - 1e-9:
+                    best = {"weekly": round(pay, 2), "option": name, "rate": rate, "term": term, "km": km,
+                            "residual_pct": adj, "lease_cash": cash, "luxury_tax": lux}
+    return best
+
+
+def vehicle_status(vehicle: Dict[str, Any]) -> str:
+    if vehicle.get("source") == "dealerconnect":
+        return vehicle.get("dc_stage") or "inconnu"
+    return "stock"
+
+
+def _is_stale_manual(vehicle: Dict[str, Any], shared_owner: str, now: datetime) -> bool:
+    if vehicle.get("source") == "dealerconnect" or vehicle.get("owner_id") == shared_owner or vehicle.get("on_site"):
+        return False
+    when = vehicle.get("updated_at") or vehicle.get("created_at")
+    if isinstance(when, str):
+        try:
+            when = datetime.fromisoformat(when.replace("Z", ""))
+        except ValueError:
+            return False
+    return isinstance(when, datetime) and now - when > timedelta(days=MANUAL_STALE_DAYS)
+
+
+def _trx_program(vehicle: Dict[str, Any], program: Dict[str, Any], programs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Ram 1500 avec l'ensemble 29Q ou le V8 6,2 L suralimenté (ESD) : programme TRX, pas RHO.
+    L'ensemble 22Y (Hurricane HO) reste un RHO."""
+    text = " ".join(str(vehicle.get(k) or "") for k in ("package", "description", "trim", "options_text")).upper()
+    if "1500" not in str(vehicle.get("model") or "") or not re.search(r"\b29Q\b|\bESD\b|6[.,]2\s*L|\bTRX\b", text):
+        return program
+    trx = next((p for p in programs if p.get("brand") == program.get("brand") and str(p.get("year")) == str(
+        vehicle.get("year")) and "TRX" in str(p.get("trim") or "").upper()), None)
+    return trx or program
+
+
+def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_rates: Dict[str, Any],
+          residuals: Dict[str, Any], rules: Iterable[Dict[str, Any]], *, shared_owner: str = "",
+          now: Optional[datetime] = None) -> Dict[str, Any]:
+    now = now or datetime.utcnow()
+    by_id = {p.get("id"): p for p in programs}
+    km_adj = (residuals.get("km_adjustments") or {}).get("adjustments")
+    rows, skipped = [], []
+    seen = set()
+    for v in vehicles:
+        if _low(v.get("type") or "neuf") != "neuf" or _low(v.get("status") or "disponible") != "disponible":
+            continue
+        stock = str(v.get("stock_no") or "")
+        if not stock or stock in seen:
+            continue
+        seen.add(stock)
+        base = {"stock": stock, "year": v.get("year"), "brand": v.get("brand") or "", "model": v.get("model") or "",
+                "trim": v.get("trim") or "", "vin": v.get("vin") or "", "status": vehicle_status(v),
+                "status_label": STAGE_LABELS.get(vehicle_status(v), ""), "price": _num(v.get("calc_price")) or max(
+                    _num(v.get("msrp")), _num(v.get("asking_price")), _num(v.get("pdsf"))),
+                "price_confirmed": bool(v.get("pdsf_confirmed", True)), "photo": v.get("photo") or ""}
+        if _is_stale_manual(v, shared_owner, now):
+            skipped.append({**base, "reason": "Fiche entrée à la main, absente du site et de DealerConnect"})
+            continue
+        program = by_id.get((v.get("program_match") or {}).get("program_id"))
+        if not program:
+            rows.append({**base, "issue": "Aucun programme de location trouvé pour ce véhicule"})
+            continue
+        program = _trx_program(v, program, programs)
+        year = program.get("year")
+        rate = find_rate_entry(lease_rates.get(f"vehicles_{year}") or [], program.get("brand", ""),
+                               program.get("model", ""), program.get("trim") or "")
+        if not rate:
+            rows.append({**base, "program": _program_name(program), "issue": "Pas de taux de location SCI"})
+            continue
+        same_year = [r for r in residuals.get("vehicles") or [] if str(r.get("model_year")) == str(year)]
+        pool = residual_candidates(same_year, program.get("brand", ""), program.get("model", ""),
+                                   program.get("trim") or "")
+        if not pool:
+            rows.append({**base, "program": _program_name(program), "issue": "Pas de valeur résiduelle"})
+            continue
+        for test in (lambda r: _low(r.get("trim")) == _low(v.get("trim")).strip(),
+                     lambda r: _low(r.get("body_style")) == _low(v.get("body_style"))):
+            narrowed = [r for r in pool if test(r)]
+            if narrowed and (v.get("trim") or v.get("body_style")):
+                pool = narrowed
+        residual = find_residual_vehicle(pool, program.get("brand", ""), program.get("model", ""),
+                                         program.get("trim") or "", v.get("body_style") or "") or pool[0]
+        offers = program_offers(program, v)
+        extra = manual_rebates(rules, v)
+        everyone = offers["all"] + extra
+        program_bonus = _num(program.get("bonus_cash"))
+        if program_bonus:
+            everyone.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
+        after = sum(o["amount"] for o in everyone if o["after_tax"])
+        before = sum(o["amount"] for o in everyone if not o["after_tax"])
+        ctx = {"price": base["price"], "rate": rate, "residual": residual, "km_adj": km_adj,
+               "alt_cash": lease_cash_for(rate, "alternative"), "std_cash": lease_cash_for(rate, "standard"),
+               "lux_applies": not is_luxury_tax_exempt(v.get("model"), v.get("trim"), program.get("model"),
+                                                       program.get("trim"))}
+        best = _best(ctx, after, before)
+        if not best:
+            rows.append({**base, "program": _program_name(program), "issue": "Aucun terme offert en location"})
+            continue
+        other = _best(ctx, after, before, "Std" if best["option"] == "Alt" else "Alt")
+        without = _best(ctx, 0, 0) if everyone else None
+        loyalty = offers["loyalty"]
+        with_loyalty = _best(ctx, after + sum(o["amount"] for o in loyalty if o["after_tax"]),
+                             before + sum(o["amount"] for o in loyalty if not o["after_tax"])) if loyalty else None
+        rebates = []
+        if best["option"] == "Std":
+            if rate.get("lease_cash"):
+                rebates.append({"label": "Lease cash", "amount": _num(rate.get("lease_cash"))})
+            if rate.get("standard_rate_lease_cash"):
+                rebates.append({"label": "Lease cash du taux standard", "amount": _num(rate.get("standard_rate_lease_cash"))})
+        elif best["lease_cash"]:
+            rebates.append({"label": "Lease cash du taux alternatif", "amount": best["lease_cash"]})
+        rebates += [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
+                     "manual": bool(o.get("manual"))} for o in everyone]
+        rows.append({**base, "program": _program_name(program), "rate_line": rate.get("model") or "",
+                     "residual_line": " ".join(str(residual.get(k) or "") for k in ("model_name", "trim", "body_style")).strip(),
+                     "weekly": best["weekly"], "option": "Alternatif" if best["option"] == "Alt" else "Standard",
+                     "rate": best["rate"], "term": best["term"], "km": best["km"], "residual_pct": best["residual_pct"],
+                     "luxury_tax": best["luxury_tax"], "rebates": rebates,
+                     "rebates_total": round(sum(r["amount"] for r in rebates), 2),
+                     "other_option": other and {"option": "Standard" if other["option"] == "Std" else "Alternatif",
+                                                "weekly": other["weekly"], "rate": other["rate"], "term": other["term"],
+                                                "km": other["km"]},
+                     "weekly_without_bonus": without["weekly"] if without else None,
+                     "loyalty": [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
+                                  "condition": o["condition"]} for o in loyalty],
+                     "weekly_with_loyalty": with_loyalty["weekly"] if with_loyalty else None})
+    rows.sort(key=lambda r: (r.get("weekly") is None, r.get("weekly") or 0, r["stock"]))
+    return {"rows": rows, "skipped": skipped, "count": len(rows)}
+
+
+def _program_name(program: Dict[str, Any]) -> str:
+    return " ".join(str(program.get(k) or "") for k in ("brand", "model", "trim", "year")).strip()
+
+
+# === Quand recalculer ===
+
+def due_reason(now: datetime, last_deposit: Optional[datetime], last_run: Optional[datetime]) -> Optional[str]:
+    """Raison de recalculer maintenant, sinon None. Heures en UTC ; le 17 se compte à l'heure de Montréal (UTC−5)."""
+    if last_deposit and now >= last_deposit + DELAY_AFTER_DEPOSIT and (
+            last_run is None or last_run < last_deposit + DELAY_AFTER_DEPOSIT):
+        return "1 jour après le dépôt des PDF de promo"
+    local = now - timedelta(hours=5)
+    if local.day == DAY_OF_MONTH and local.hour >= 6:
+        start = local.replace(hour=6, minute=0, second=0, microsecond=0) + timedelta(hours=5)
+        if last_run is None or last_run < start:
+            return f"Vérification du {DAY_OF_MONTH} du mois"
+    return None

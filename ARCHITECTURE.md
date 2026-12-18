@@ -581,6 +581,32 @@ Règle en place : Fiat 500 (tous les modèles « 500… »), 7 000 $ taxes inclu
 `transferred_from`. Rien n'est efface. Les dossiers d'evaluation d'un autre conseiller ne suivent pas. Un compte
 personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAuto sont fermees s'il est desactive.
 
+### Page « Loans » d'eTradeValue : meilleure location par stock (18 dec. 2026, demande de Daniel)
+`POST /api/etv/loans {action, dealer, username, brands, rules}`, appele par eTradeValue seulement (signature
+`CALCAUTO_LINK_SECRET`, prefixe `loans:` sur l'heure et le corps). eTradeValue a deja verifie que la personne
+est admin de cette concession. Actions : `get` (dernier calcul garde, recalcul lance s'il est du), `refresh`
+(« Recalculer maintenant »), `rules` (rabais ajoutes par l'admin, ex. subvention gouvernementale 7 000 $ sur
+la Fiat 500e, puis recalcul). Rien n'est envoye a personne.
+- **Calcul** (`services/loans.py`, pur) : pour chaque vehicule neuf disponible que l'ecran Inventaire montre
+  a ce compte (`routers/inventory.inventory_for`, commandes DealerConnect comprises), la location la moins
+  chere sur 12 000 / 18 000 / 24 000 km, chaque terme du guide residuel, taux alternatif ou standard
+  (standard = lease cash + lease cash du taux standard). Frais 259,95 $ ; taxe de luxe capitalisee comme
+  TAQ (base + 77,65 $ ; jamais sur Ram 2500 a 5500 ni chassis-cabine). Les rabais du programme sont appliques
+  selon leurs criteres (type de vente L, mots « excluding » de la condition) ; le boni de fidelite
+  (clients admissibles, ex. 2646N1) n'est JAMAIS inclus : il est montre a part avec le paiement qu'il
+  donnerait. Chaque rabais inclus a sa ligne ; l'autre option (alt/std) et le paiement sans bonis sont donnes.
+  Ram 1500 avec 29Q / ESD / 6,2 L = programme TRX ; 22Y (Hurricane HO) reste RHO.
+- **Choix des fiches** (`services/lease_lookup.py`) : copie Python de `frontend/utils/leaseCalculator.ts`
+  (ligne de taux, ligne residuelle P0 a P10, ajustement km) ; verifiee le 18 dec. sur les 64 programmes de
+  decembre : memes lignes que le calculateur.
+- **Mis de cote** : une fiche entree a la main, absente du site et de DealerConnect, de plus de 45 jours.
+- **Quand** (`services/etv_loans.py`) : `due_reason` = 1 jour apres le dernier depot de PDF (programmes du
+  mois ou guide SCI : `data_files` `sci_*`) et le 17 du mois apres 6 h (Montreal). Boucle du serveur toutes
+  les 30 min (`etv_loans.watch`, lancee au demarrage) ; si le serveur dormait, la prochaine ouverture de la
+  page lance le calcul manque. Resultat garde par concession dans `loans_snapshots` ; reglages (compte qui
+  a ouvert la page, marques, rabais ajoutes) dans `loans_settings`.
+- **Essais** : `tests/test_loans.py` (15).
+
 ### Vue « Mon equipe » d'eTradeValue : lecture des calculs d'une concession (3 dec. 2026)
 `POST /api/etv/team-crm {dealer}`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET`,
 prefixe `team:` sur l'heure et le corps ; une signature de transfert est refusee ici). eTradeValue a deja

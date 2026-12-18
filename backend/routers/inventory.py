@@ -366,7 +366,13 @@ async def get_inventory(
 ):
     """Inventaire de l'utilisateur + inventaire Kennebec partagé (neuf et occasion)."""
     user = await get_current_user(authorization)
-    
+    return await inventory_for(user, type, status, year, brand)
+
+
+async def inventory_for(user: Dict[str, Any], type: Optional[str] = None, status: Optional[str] = None,
+                        year: Optional[int] = None, brand: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Ce que l'écran Inventaire montre à ce compte, avec prix de départ et programme associé.
+    Sert aussi à la page « Loans » (services/etv_loans.py)."""
     query = {"owner_id": _owners(user)}
     if type:
         query["type"] = type

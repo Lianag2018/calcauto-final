@@ -18,7 +18,7 @@ from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, acc
                                is_etv_only_account, is_import_owner, link_refusal, listing_request, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
-from services import etv_client, etv_crm, etv_sync, etv_team, etv_transfer
+from services import etv_client, etv_crm, etv_loans, etv_sync, etv_team, etv_transfer
 
 router = APIRouter()
 
@@ -403,3 +403,18 @@ async def team_crm(request: Request, x_calcauto_timestamp: str = Header(default=
         return await etv_team.team_crm(db, dealer, ADMIN_EMAIL)
     except LinkError as err:
         raise _http_error(err) from None
+
+
+@router.post("/etv/loans")
+async def loans_page(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                     x_calcauto_signature: str = Header(default="")):
+    """Page « Loans » d'eTradeValue (admin) : meilleure location par stock, recalculée 1 jour
+    après le dépôt des PDF de promo, le 17 du mois ou sur demande. Rien n'est envoyé."""
+    raw = await request.body()
+    if len(raw) > 16384:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        req = etv_loans.verify(raw, x_calcauto_timestamp, x_calcauto_signature)
+    except LinkError as err:
+        raise _http_error(err) from None
+    return await etv_loans.handle(db, req)
