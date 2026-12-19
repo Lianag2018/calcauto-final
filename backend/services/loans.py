@@ -89,6 +89,23 @@ def program_offers(program: Dict[str, Any], vehicle: Dict[str, Any]) -> Dict[str
     return out
 
 
+# Rabais connus appliqués d'office (18 déc. 2026, Daniel : « pas les bons chiffres » — la page
+# oubliait la subvention que la feuille de décembre comptait). Une règle enregistrée avec le même
+# libellé, ou une « subvention » enregistrée pour la même marque et le même modèle, la remplace
+# (montant changé ou désactivée dans « Rabais ajoutés ») : jamais deux fois.
+DEFAULT_RULES = (
+    {"label": "Subvention gouvernementale (véhicule électrique)", "brand": "Fiat", "model": "500e", "year": "",
+     "amount": 7000.0, "after_tax": True, "active": True},
+)
+
+
+def with_default_rules(rules: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    stored = list(rules or [])
+    taken = {(_low(r.get("brand")), _low(r.get("model"))) for r in stored if isinstance(r, dict)
+             and ("subvention" in _low(r.get("label")) or _low(r.get("label")) in {_low(d["label"]) for d in DEFAULT_RULES})}
+    return stored + [dict(r) for r in DEFAULT_RULES if (_low(r["brand"]), _low(r["model"])) not in taken]
+
+
 def manual_rebates(rules: Iterable[Dict[str, Any]], vehicle: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Rabais ajoutés par l'admin (subvention, etc.) : marque, modèle (contenu), année facultative."""
     out = []
@@ -235,7 +252,7 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
         residual = find_residual_vehicle(pool, program.get("brand", ""), program.get("model", ""),
                                          program.get("trim") or "", v.get("body_style") or "") or pool[0]
         offers = program_offers(program, v)
-        extra = manual_rebates(rules, v)
+        extra = manual_rebates(with_default_rules(rules), v)
         everyone = offers["all"] + extra
         program_bonus = _num(program.get("bonus_cash"))
         if program_bonus:

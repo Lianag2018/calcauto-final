@@ -583,6 +583,7 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
 
 ### Page « Loans » d'eTradeValue : meilleure location par stock (18 dec. 2026, demande de Daniel)
 
+- **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
 - **Détail du loan** (18 déc. 2026) : chaque ligne porte `details` (prix, rabais avant taxes, frais, taxe de luxe, lease cash, coût capitalisé, rabais après taxes, coût net, résiduel en % et en $, taux, terme, km, mensuel, aux 2 semaines, semaine) : `services/loans.lease_breakdown`, même formule que `weekly_payment`.
 `POST /api/etv/loans {action, dealer, username, brands, rules}`, appele par eTradeValue seulement (signature
 `CALCAUTO_LINK_SECRET`, prefixe `loans:` sur l'heure et le corps). eTradeValue a deja verifie que la personne

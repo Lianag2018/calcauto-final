@@ -101,12 +101,24 @@ def test_standard_rate_lease_cash_is_listed_line_by_line():
         assert labels == [] or labels[0] == "Lease cash du taux alternatif"
 
 
-def test_admin_rebate_such_as_a_government_subsidy():
-    rule = {"brand": "Fiat", "model": "500e", "amount": 7000, "label": "Subvention gouv."}
-    without = build([vehicle("46277", ("Fiat", "500e", "POP"), "fiat", 42313)])["46277"]
-    row = build([vehicle("46277", ("Fiat", "500e", "POP"), "fiat", 42313)], [rule])["46277"]
-    assert any(r["label"] == "Subvention gouv." and r["amount"] == 7000 for r in row["rebates"])
-    assert row["weekly"] < without["weekly"]
+def test_fiat_500e_gets_the_government_subsidy_by_default_like_the_sheet():
+    # Feuille validée de décembre : 46287, 42 313 $, 62,53 $/sem. avec 2618H1 et 7 000 $ ; 103,18 $ sans.
+    row = build([vehicle("46277", ("Fiat", "500e", "POP"), "fiat", 42313)])["46277"]
+    sub = [r for r in row["rebates"] if "Subvention" in r["label"]]
+    assert [r["amount"] for r in sub] == [7000]
+    assert row["details"]["rebates_after_tax"] >= 7000
+
+
+def test_a_stored_subsidy_replaces_the_default_never_twice():
+    v = [vehicle("46277", ("Fiat", "500e", "POP"), "fiat", 42313)]
+    base = build(v)["46277"]
+    mine = build(v, [{"brand": "Fiat", "model": "500e", "amount": 5000, "label": "Subvention gouv."}])["46277"]
+    assert [r["amount"] for r in mine["rebates"] if "ubvention" in r["label"]] == [5000]
+    assert mine["weekly"] > base["weekly"]
+    off = build(v, [{"brand": "Fiat", "model": "500e", "amount": 7000, "label": "Subvention gouv.", "active": False}])["46277"]
+    assert not [r for r in off["rebates"] if "ubvention" in r["label"]]
+    other = build([vehicle("46255", ("Dodge", "Durango", "GT"), "fiat", 60000)])["46255"]
+    assert not [r for r in other.get("rebates", []) if "ubvention" in r["label"]]
 
 
 def test_29q_or_6_2_litre_is_a_trx_and_22y_stays_rho():
