@@ -587,10 +587,11 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   rabais du fabricant exclus) est appliqué avant taxes, en plus du lease cash : `loans.site_rebate`. Le résiduel
   reste sur le plein prix. Dans le calculateur, choisir un véhicule neuf remplit la case « Rabais concess. »
   (financement et location, modifiable) : `frontend/utils/dealerRebate.ts`. Vide ou 0 = rien ne change.
-  **Jamais sur la page Loans sans l'accord de Daniel** : ignoré tant que `rabais_concession_approuve` n'est pas vrai
-  (rien ne le pose encore, façon d'approuver à décider). Le calculateur garde sa case modifiable.
-  **Jamais avec le taux réduit (alternatif)** en location : taux standard avec le rabais, ou taux réduit sans le rabais ;
-  Loans garde le plus bas des deux (`loans._best`), le calculateur montre les deux (`rebateForRate`).
+  **Page Loans** (`loans.dealer_rebate_plan`) : taux standard seulement au programme = compté d'office ; dès qu'un taux
+  réduit existe, la fiche demande sur quels plans le rabais compte, et rien n'est compté sans réponse. Les cases (et la
+  fidélité cochée) sont gardées dans `loans_settings.choices` (action `choice`), par stock et par mois de programme ;
+  la réponse tombe si le montant change sur le site.
+  **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
 - **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
 - **Détail du loan** (18 déc. 2026) : chaque ligne porte `details` (prix, rabais avant taxes, frais, taxe de luxe, lease cash, coût capitalisé, rabais après taxes, coût net, résiduel en % et en $, taux, terme, km, mensuel, aux 2 semaines, semaine) : `services/loans.lease_breakdown`, même formule que `weekly_payment`.
 `POST /api/etv/loans {action, dealer, username, brands, rules}`, appele par eTradeValue seulement (signature

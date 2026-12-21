@@ -199,10 +199,17 @@ def test_every_amount_of_the_chosen_loan_is_listed():
     assert d["monthly"] > d["biweekly"] > d["weekly"] > 0
 
 
-def test_dealer_rebate_from_the_site_lowers_the_lease_before_tax():
-    # Règle de Daniel, 21 déc. 2026 : le rabais mis par la concession sur son site compte dans la location.
-    base = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000)])["X"]        # taux standard seulement
-    row = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000, rabais_concession_approuve=True, rabais_concession=4552.99)])["X"]
+def built(car, program, price, rebate, **choice):
+    choices = {"X": {"stock": "X", **choice}} if choice else None
+    v = vehicle("X", car, program, price, rabais_concession=rebate)
+    return loans.build([v], PROGRAMS, RATES, RESIDUALS, (), choices=choices)["rows"][0]
+
+
+def test_dealer_rebate_is_automatic_when_only_the_standard_rate_exists():
+    # Daniel, 21 déc. 2026 : un seul programme (ex. Wrangler 2 portes, Compass Sport, Cherokee Base) = automatique.
+    car = ("Ram", "1500", "TRX")
+    base, row = built(car, "trx", 90000, 0), built(car, "trx", 90000, 4552.99)
+    assert row["dealer_rebate"]["mode"] == "auto" and base["dealer_rebate"] is None
     assert {"label": "Rabais de la concession (site)", "amount": 4552.99, "manual": False} in row["rebates"]
     d = row["details"]
     assert d["rebates_before_tax"] == 4552.99 and d["price"] == 90000
@@ -211,32 +218,57 @@ def test_dealer_rebate_from_the_site_lowers_the_lease_before_tax():
     assert row["weekly"] < base["weekly"]
 
 
-def test_dealer_rebate_never_goes_with_the_reduced_rate():
-    # Règle de Daniel, 21 déc. 2026 : avec le rabais de la concession, pas d'accès au taux réduit.
+def test_dealer_rebate_asks_first_when_a_reduced_rate_exists():
     car = ("Ram", "1500", "Express")
-    base = build([vehicle("X", car, "tx", 72140)])["X"]
-    small = build([vehicle("X", car, "tx", 72140, rabais_concession_approuve=True, rabais_concession=1000)])["X"]
-    assert small["option"] == "Alternatif" and small["weekly"] == base["weekly"]   # taux réduit, sans le rabais
-    assert small["details"]["rebates_before_tax"] == 0
-    assert not any("concession" in r["label"] for r in small["rebates"])
-    assert small["other_option"]["weekly"] < base["other_option"]["weekly"]        # standard, avec le rabais
-    big = build([vehicle("X", car, "tx", 72140, rabais_concession_approuve=True, rabais_concession=20000)])["X"]
-    assert big["option"] == "Standard" and big["rate"] == 8.99
-    assert big["details"]["rebates_before_tax"] == 20000 and big["details"]["weekly"] == big["weekly"]
-    assert big["other_option"]["option"] == "Alternatif" and big["other_option"]["weekly"] == base["weekly"]
+    base, row = built(car, "tx", 72140, 0), built(car, "tx", 72140, 4552.99)
+    assert row["dealer_rebate"] == {"amount": 4552.99, "mode": "ask", "plans": ["standard", "alternative"],
+                                    "answered": False, "standard": False, "alternative": False}
+    assert {**row, "dealer_rebate": None} == base                          # rien n'est compté sans réponse
+    fiat = built(("Fiat", "500e", "POP"), "fiat", 44000, 1000)             # taux réduit seulement : on demande aussi
+    assert fiat["dealer_rebate"]["mode"] == "ask" and fiat["dealer_rebate"]["plans"][-1] == "alternative"
+
+
+def test_dealer_rebate_follows_the_ticked_plans_only():
+    car = ("Ram", "1500", "Express")
+    base = built(car, "tx", 72140, 0)
+    std = built(car, "tx", 72140, 1000, amount=1000, standard=True, alternative=False)
+    assert std["option"] == "Alternatif" and std["weekly"] == base["weekly"]          # taux réduit, sans le rabais
+    assert std["other_option"]["weekly"] < base["other_option"]["weekly"]
+    assert not any("concession" in r["label"] for r in std["rebates"])
+    alt = built(car, "tx", 72140, 1000, amount=1000, standard=False, alternative=True)
+    assert alt["weekly"] < base["weekly"] and alt["details"]["rebates_before_tax"] == 1000
+    none = built(car, "tx", 72140, 1000, amount=1000, standard=False, alternative=False)
+    assert none["weekly"] == base["weekly"] and none["dealer_rebate"]["answered"]
+    moved = built(car, "tx", 72140, 1500, amount=1000, standard=True, alternative=True)
+    assert not moved["dealer_rebate"]["answered"] and moved["weekly"] == base["weekly"]  # montant changé : on redemande
+
+
+def test_loyalty_counts_only_once_ticked():
+    car = ("Ram", "1500", "RHO")
+    base = built(car, "rho", 90000, 0)
+    offer = base["loyalty"][0]
+    assert offer["checked"] is False
+    row = built(car, "rho", 90000, 0, offers=[offer["key"]])
+    assert row["loyalty"][0]["checked"] and row["weekly"] == base["weekly_with_loyalty"]
+    assert row["weekly_with_loyalty"] is None and any(r["amount"] == 1500 for r in row["rebates"])
 
 
 def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
-    base = build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140)])["X"]
-    for amount in (0, None, "", -500, 72140, 90000):
-        assert build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession_approuve=True, rabais_concession=amount)])["X"] == base
-
-
-def test_dealer_rebate_waits_for_daniels_approval():
     car = ("Ram", "1500", "TRX")
-    base = build([vehicle("X", car, "trx", 90000)])["X"]
-    for ok in ({}, {"rabais_concession_approuve": False}, {"rabais_concession_approuve": "oui"}):
-        assert build([vehicle("X", car, "trx", 90000, rabais_concession=4552.99, **ok)])["X"] == base
+    for amount in (None, "", -500, 90000, 95000):
+        assert built(car, "trx", 90000, amount) == built(car, "trx", 90000, 0)
+
+
+def test_choice_is_cleaned_and_forgotten_next_month():
+    from services import etv_loans
+    ok = etv_loans.clean_choice({"stock": "46119", "amount": "6202.99", "standard": True, "offers": ["a|b|1"], "x": 1})
+    assert ok == {"stock": "46119", "amount": 6202.99, "offers": ["a|b|1"], "standard": True, "alternative": False}
+    assert "standard" not in etv_loans.clean_choice({"stock": "1", "offers": []})   # fidélité seule : pas une réponse
+    for bad in (None, {}, {"stock": "$x"}, {"stock": "1", "amount": "abc"}, {"stock": "1", "amount": -1}):
+        assert etv_loans.clean_choice(bad) is None
+    settings = {"choices": [{**ok, "period": "2026-12"}]}
+    assert etv_loans.choices_for(settings, 12, 2026)["46119"]["standard"] is True
+    assert etv_loans.choices_for(settings, 1, 2027) == {}
 
 
 def test_recomputed_every_day_for_site_rebates():

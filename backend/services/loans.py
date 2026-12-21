@@ -131,13 +131,32 @@ def manual_rebates(rules: Iterable[Dict[str, Any]], vehicle: Dict[str, Any]) -> 
 def site_rebate(vehicle: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Rabais additionnel de la concession affiché sur son site (jamais plus que le prix)."""
     amount = _num(vehicle.get("rabais_concession"))
-    # Règle de Daniel (21 déc. 2026) : jamais sur la page Loans sans son accord. Rien ne pose encore
-    # `rabais_concession_approuve` : tant que la façon d'approuver n'est pas décidée, aucun n'est compté.
-    if vehicle.get("rabais_concession_approuve") is not True:
-        return []
     if amount <= 0 or amount >= max(_num(vehicle.get("calc_price")), _num(vehicle.get("pdsf"))):
         return []
     return [{"code": "", "label": "Rabais de la concession (site)", "amount": round(amount, 2), "after_tax": False}]
+
+
+def has_rates(rates: Any) -> bool:
+    return any(x is not None for x in (rates or {}).values())
+
+
+def offer_key(offer: Dict[str, Any]) -> str:
+    return f"{offer['code']}|{offer['label']}|{offer['amount']:g}"[:160]
+
+
+def dealer_rebate_plan(amount: float, rate: Dict[str, Any], choice: Dict[str, Any]) -> Dict[str, Any]:
+    """À quels plans le rabais de la concession s'applique (règles de Daniel, 21 déc. 2026).
+
+    Taux standard seulement au programme : compté d'office. Dès qu'un taux réduit existe : la page
+    demande, et rien n'est compté sans réponse. La réponse tombe si le montant change sur le site."""
+    std, alt = has_rates(rate.get("standard_rates")), has_rates(rate.get("alternative_rates"))
+    plans = (["standard"] if std else []) + (["alternative"] if alt else [])
+    if not alt:
+        return {"amount": amount, "mode": "auto", "plans": plans, "answered": True, "standard": True, "alternative": False}
+    answered = "standard" in choice and abs(_num(choice.get("amount")) - amount) < 0.005
+    return {"amount": amount, "mode": "ask", "plans": plans, "answered": answered,
+            "standard": answered and std and choice.get("standard") is True,
+            "alternative": answered and choice.get("alternative") is True}
 
 
 # === Calcul ===
@@ -170,8 +189,7 @@ def lease_breakdown(price: float, lease_cash: float, rate: float, term: int, res
 
 
 def _best(ctx: Dict[str, Any], bonus: float, before: float, option: Optional[str] = None) -> Optional[Dict[str, Any]]:
-    """`before` ne contient pas le rabais de la concession (`ctx["dealer"]`) : il donne droit au taux
-    standard seulement, jamais au taux réduit (règle de Daniel, 21 déc. 2026)."""
+    """`before` ne contient pas le rabais de la concession : `ctx["dealer"]` le donne plan par plan."""
     best = None
     for km in KM_OPTIONS:
         for term_key, pct in (ctx["residual"].get("residual_percentages") or {}).items():
@@ -186,7 +204,7 @@ def _best(ctx: Dict[str, Any], bonus: float, before: float, option: Optional[str
                 rate = (rates or {}).get(str(term))
                 if rate is None:
                     continue
-                rebate = before + (ctx["dealer"] if name == "Std" else 0)
+                rebate = before + ctx["dealer"][name]
                 pay, lux = weekly_payment(ctx["price"], ctx["price"], cash, rate, term, adj, km, bonus, rebate,
                                           ctx["lux_applies"])
                 if best is None or pay < best["weekly"] - 1e-9:
@@ -226,7 +244,7 @@ def _trx_program(vehicle: Dict[str, Any], program: Dict[str, Any], programs: Lis
 
 def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_rates: Dict[str, Any],
           residuals: Dict[str, Any], rules: Iterable[Dict[str, Any]], *, shared_owner: str = "",
-          now: Optional[datetime] = None) -> Dict[str, Any]:
+          now: Optional[datetime] = None, choices: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Any]:
     now = now or datetime.utcnow()
     by_id = {p.get("id"): p for p in programs}
     km_adj = (residuals.get("km_adjustments") or {}).get("adjustments")
@@ -274,13 +292,19 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
         offers = program_offers(program, v)
         extra = manual_rebates(with_default_rules(rules), v)
         dealer = site_rebate(v)
-        bonuses = offers["all"] + extra
+        choice = (choices or {}).get(stock) or {}
+        plan = dealer_rebate_plan(dealer[0]["amount"], rate, choice) if dealer else None
+        # Rabais sous condition (fidélité, liste de NIV) : comptés seulement si l'admin les a cochés.
+        ticked = set(choice.get("offers") or [])
+        chosen = [o for o in offers["loyalty"] if offer_key(o) in ticked]
+        bonuses = offers["all"] + chosen + extra
         program_bonus = _num(program.get("bonus_cash"))
         if program_bonus:
             bonuses.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
         after = sum(o["amount"] for o in bonuses if o["after_tax"])
         before = sum(o["amount"] for o in bonuses if not o["after_tax"])
-        ctx = {"price": base["price"], "dealer": sum(o["amount"] for o in dealer), "rate": rate, "residual": residual, "km_adj": km_adj,
+        ctx = {"price": base["price"], "dealer": {"Std": plan["amount"] if plan and plan["standard"] else 0,
+                                                  "Alt": plan["amount"] if plan and plan["alternative"] else 0}, "rate": rate, "residual": residual, "km_adj": km_adj,
                "alt_cash": lease_cash_for(rate, "alternative"), "std_cash": lease_cash_for(rate, "standard"),
                "lux_applies": not is_luxury_tax_exempt(v.get("model"), v.get("trim"), program.get("model"),
                                                        program.get("trim"))}
@@ -289,9 +313,9 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
             rows.append({**base, "program": _program_name(program), "issue": "Aucun terme offert en location"})
             continue
         other = _best(ctx, after, before, "Std" if best["option"] == "Alt" else "Alt")
-        # Sans les bonis ni la subvention ; le rabais de la concession reste (taux standard).
+        # Sans les bonis ni la subvention ; le rabais de la concession reste.
         without = _best(ctx, 0, 0) if bonuses else None
-        loyalty = offers["loyalty"]
+        loyalty = [o for o in offers["loyalty"] if offer_key(o) not in ticked]
         with_loyalty = _best(ctx, after + sum(o["amount"] for o in loyalty if o["after_tax"]),
                              before + sum(o["amount"] for o in loyalty if not o["after_tax"])) if loyalty else None
         rebates = []
@@ -303,7 +327,7 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
         elif best["lease_cash"]:
             rebates.append({"label": "Lease cash du taux alternatif", "amount": best["lease_cash"]})
         rebates += [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
-                     "manual": bool(o.get("manual"))} for o in (dealer if best["option"] == "Std" else []) + bonuses]
+                     "manual": bool(o.get("manual"))} for o in (dealer if ctx["dealer"][best["option"]] else []) + bonuses]
         rows.append({**base, "program": _program_name(program), "rate_line": rate.get("model") or "",
                      "residual_line": " ".join(str(residual.get(k) or "") for k in ("model_name", "trim", "body_style")).strip(),
                      "weekly": best["weekly"], "option": "Alternatif" if best["option"] == "Alt" else "Standard",
@@ -317,7 +341,9 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
                                                 "km": other["km"]},
                      "weekly_without_bonus": without["weekly"] if without else None,
                      "loyalty": [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
-                                  "condition": o["condition"]} for o in loyalty],
+                                  "condition": o["condition"], "key": offer_key(o),
+                                  "checked": offer_key(o) in ticked} for o in offers["loyalty"]],
+                     "dealer_rebate": plan,
                      "weekly_with_loyalty": with_loyalty["weekly"] if with_loyalty else None})
     rows.sort(key=lambda r: (r.get("weekly") is None, r.get("weekly") or 0, r["stock"]))
     return {"rows": rows, "skipped": skipped, "count": len(rows)}
