@@ -359,3 +359,10 @@ def test_two_equivalent_lines_are_not_a_missing_program():
 def test_two_different_lines_are_named_never_chosen():
     row = _compass(7500)
     assert "weekly" not in row and row["issue"].startswith("Plusieurs programmes possibles") and "Altitude" in row["issue"]
+
+
+def test_invoice_code_wins_over_the_site_code():
+    from routers.inventory import _vehicle_for_matching
+    car = {"brand": "Jeep", "model": "Wrangler 4-Door", "trim": "Sport S", "year": 2026, "model_code": "JLJL72"}
+    assert _vehicle_for_matching(car, [])["code"] == "JLJL72"
+    assert _vehicle_for_matching({**car, "invoice_code": "JLJL74"}, [])["code"] == "JLJL74"

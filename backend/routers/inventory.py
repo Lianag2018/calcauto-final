@@ -259,7 +259,8 @@ def _title_trim(vehicle: Dict[str, Any]) -> str:
 
 
 def _vehicle_for_matching(vehicle: Dict[str, Any], options: List[Dict[str, Any]]) -> Dict[str, Any]:
-    code = (vehicle.get("model_code") or "").upper().strip()
+    # Le code de la facture DealerConnect fait foi : celui du site est parfois deviné (46174 : JLJL72 au lieu de JLJL74).
+    code = (vehicle.get("invoice_code") or vehicle.get("model_code") or "").upper().strip()
     codes = [str(o.get("product_code") or "").upper().strip() for o in options]
     if not code:
         # Sur la facture, la première ligne d'options est le code de produit

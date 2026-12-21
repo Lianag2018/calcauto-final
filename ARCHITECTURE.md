@@ -594,7 +594,7 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   se coche pour chaque produit où le PDF l'offre, même sans rabais de la concession.
   Un véhicule sans prix n'affiche aucun paiement.
   **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
-- **Programme manquant** (21 déc. 2026) : le moteur des Ram 2500 à 5500 est lu au 8e caractère du NIV (L diesel, J essence :
+- **Programme manquant** (21 déc. 2026) : le code de la facture DealerConnect (`invoice_code`) passe avant celui du site ; le moteur des Ram 2500 à 5500 est lu au 8e caractère du NIV (L diesel, J essence :
   `program_matching.heavy_ram_engine`), ce qui départage les lignes Gas et Diesel. Plusieurs lignes possibles au même résultat
   (Compass North, avec ou sans Altitude) = calcul montré ; résultats différents = lignes nommées, rien de choisi. Ram 2500/3500 :
   résiduel du bon camion ; cabine, boîte et traction du code de la facture (`loans.hd_body_from_code`), sinon du NIV décodé
