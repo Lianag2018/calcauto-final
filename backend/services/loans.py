@@ -59,8 +59,10 @@ def _low(value: Any) -> str:
 # === Offres spéciales ===
 
 def is_loyalty(offer: Dict[str, Any]) -> bool:
-    """Offre réservée à une clientèle (fidélité, conquête) : jamais incluse d'office."""
-    return bool(str(offer.get("eligible_customers") or "").strip()) or "loyalty" in _low(offer.get("name"))
+    """Offre sous condition, jamais incluse d'office : clientèle (fidélité, conquête) ou véhicule sur la
+    liste de NIV du concessionnaire (ex. 2634N1, Ram 1500 Sport ou Rebel à sièges en cuir)."""
+    return (_low(offer.get("eligible_customers")).strip() not in ("", "all") or bool(offer.get("vin_list"))
+            or "loyalty" in _low(offer.get("name")))
 
 
 def _allows_lease(offer: Dict[str, Any]) -> bool:

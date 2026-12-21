@@ -741,6 +741,10 @@ def read_bonus_rules(pages_text: List[str]) -> List[Dict]:
         if not title:
             continue
         kind = title.group(1).strip().lower() or 'all'
+        # « Holiday Bonus Cash – 2618 » : le nom change selon la saison, c'est « Eligible Customers All »
+        # qui dit que la prime vaut pour tout le monde (décembre 2026).
+        if kind not in ('loyalty', 'conquest') and re.search(r'^Eligible Customers\s+All\s*$', text, re.M):
+            kind = 'all'
         lines = text.split('\n')
         # 2e ligne : nom de l'événement (« 85th Anniversary Jeep Loyalty Bonus Cash Program Elements »)
         # Seulement si la 2e ligne est bien le titre de l'événement (« … Program Elements »)
@@ -784,23 +788,50 @@ def _starts_with_brand(line: str) -> bool:
     return (line or '').strip().lower().startswith(_OFFER_BRANDS)
 
 
-def read_special_offers(pages_text: List[str]) -> List[Dict]:
+# Ligne coupée en deux par la mise en page : « Ram 2500/3500 2618H1 $2,000 » puis « 2026 1/L/E After Tax »
+_OFFER_ROW_TOP = re.compile(r'^(.+?)\s+(\d{4}[A-Z][A-Z0-9]*)\s+(\$[\d,]+)$')
+_OFFER_ROW_BOTTOM = re.compile(r'^(20\d\d(?:\s*/\s*20\d\d)*)\s+(.*?)\s*([1LE](?:\s*/\s*[1LE])*)\s+((?:Before|After)\s+Tax)$', re.I)
+
+
+def _join_split_rows(lines: List[str]) -> List[str]:
+    out, i = [], 0
+    while i < len(lines):
+        top = _OFFER_ROW_TOP.match(lines[i]) if _starts_with_brand(lines[i]) else None
+        bottom = _OFFER_ROW_BOTTOM.match(lines[i + 1]) if top and i + 1 < len(lines) else None
+        if bottom:
+            models = f'{top.group(1)} {bottom.group(2)}'.strip()
+            out.append(f'{bottom.group(1)} {models} {top.group(2)} {bottom.group(3)} {top.group(3)} {bottom.group(4)}')
+            i += 2
+        else:
+            out.append(lines[i])
+            i += 1
+    return out
+
+
+def read_special_offers(pages_text: List[str], for_everyone: bool = False) -> List[Dict]:
     """Toutes les promotions à cocher annoncées dans les pages de règles.
 
     Une offre par ligne de tableau : code, nom, montant, avant ou après taxes,
     années, texte des modèles admissibles (tel qu'écrit), types de vente,
-    clients admissibles, et si une liste de NIV du concessionnaire s'applique."""
+    clients admissibles, et si une liste de NIV du concessionnaire s'applique.
+    `for_everyone` : seulement la prime 2618 « Bonus Cash » offerte à tous (pas le diesel sans frais)."""
     offers = []
     for text in pages_text:
-        lines = [l.strip() for l in (text or '').split('\n')]
+        lines = _join_split_rows([l.strip() for l in (text or '').split('\n')])
         if len(lines) < 3:
             continue
         title = _OFFER_TITLE.match(lines[0])
+        if not title and re.search(r'Elements\s*$', lines[1]):
+            # Titre sans code (décembre 2026 : « Targeted Inventory Clear-Out Cash Program ») : celui des lignes
+            coded = next((m for m in map(_OFFER_ROW.match, lines) if m), None)
+            title = coded and _OFFER_TITLE.match(f'{lines[0]} – {coded.group(3).upper()}')
         tax = _OFFER_TAX.search(text or '')
         if not title or not tax:
             continue
         family = title.group(2)[:4]
-        if family in _OFFER_FAMILIES_IN_TABLES:
+        everyone = family == '2618' and 'bonus cash' in title.group(1).lower() and bool(
+            re.search(r'^Eligible Customers\s+All\s*$', text, re.M))
+        if for_everyone != everyone or (family in _OFFER_FAMILIES_IN_TABLES and not everyone):
             continue
         short = re.sub(r'\s+Program$', '', title.group(1)).strip()
         second = re.sub(r'\s*(Program\s+)?Elements\s*$', '', lines[1]) if re.search(r'Elements\s*$', lines[1]) else ''
@@ -959,14 +990,26 @@ def attach_special_offers(programs: List[Dict], offers: List[Dict]) -> None:
         program['special_offers'] = found
 
 
-def _special_offers_of(pdf_content: bytes) -> List[Dict]:
+def attach_bonus_for_everyone(programs: List[Dict], offers: List[Dict]) -> None:
+    """Prime 2618 offerte à tous quand la case du tableau en porte deux (« $2,000 (Holiday) » et
+    « $1,500 (Loyalty) ») : le tableau n'en rend qu'une. Une prime déjà lue n'est jamais ajoutée deux fois."""
+    for program in programs:
+        if program.get('bonus_cash'):
+            continue
+        found = [o for o in offers_for_program(offers, program, programs) if o['tax'] == 'after']
+        if found:
+            program['bonus_cash'] = found[0]['amount']
+            program['bonus_cash_program'] = {'code': found[0]['code'], 'name': found[0]['name']}
+
+
+def _special_offers_of(pdf_content: bytes, for_everyone: bool = False) -> List[Dict]:
     try:
         with pdfplumber.open(BytesIO(pdf_content)) as pdf:
             texts = [page.extract_text() or '' for page in pdf.pages[:18]]
     except Exception as e:
         logger.warning(f"[RetailParser] pages des promotions illisibles: {e}")
         return []
-    return read_special_offers(texts)
+    return read_special_offers(texts, for_everyone)
 
 
 def _bonus_rules_of(pdf_content: bytes) -> List[Dict]:
@@ -1053,6 +1096,7 @@ def parse_retail_programs(pdf_content: bytes, start_page: int, end_page: int) ->
             if named:
                 programs[-1]['loyalty_bonus_cash_program' if loyalty else 'bonus_cash_program'] = named
     attach_special_offers(programs, _special_offers_of(pdf_content))
+    attach_bonus_for_everyone(programs, _special_offers_of(pdf_content, for_everyone=True))
     logger.info(f"[RetailParser] Lecture par position : {len(programs)} programmes, "
                 f"années {sorted({p['year'] for p in programs})}")
     return programs

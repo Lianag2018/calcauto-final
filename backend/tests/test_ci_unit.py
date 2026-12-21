@@ -1107,6 +1107,39 @@ class TestSpecialOffersTemplate:
         assert second[0]['code'] == '2646Z1' and second[0]['amount'] == 250 and second[0]['tax'] == 'after'
 
 
+class TestDecemberBonusPages:
+    """Mise en page de décembre 2026 : prime « Holiday » pour tous, titre sans code, ligne coupée en deux."""
+    PAGES = [
+        "Holiday Bonus Cash Program – 2618\nBonus Cash Program Elements\nEligible Customers All\n"
+        "Discount Type After Tax Discount\n2026 Jeep Wrangler 2618Z1 1/L/E $900 After Tax\n"
+        "Ram 2500/3500 2618Z1 $900\n2026 1/L/E After Tax\n(excluding Chassis Cab and gas models)",
+        "RAM 2500/3500 No-Charge Diesel Program – 2618F\nRAM 2500/3500 No-Charge Diesel Program Elements\n"
+        "Eligible Customers All\nDiscount Type Before Tax Discount\n2026 Ram 2500 2618F5 1/L/E $5,000 $4,000 Before Tax",
+        "Targeted Inventory Clear-Out Cash Program\nTargeted Inventory Program Elements\nEligible Customers All\n"
+        "Discount Type Before Tax Discount\n(Please refer to dealerships Manifest list)\n"
+        "Ram 1500 (DT) Sport with Leather Seats\n2026 2634Z1 1/L/E $600 Before Tax\n(DT6T91/DT6T98 w/ A71)",
+    ]
+
+    def _programs(self):
+        names = [('Jeep', 'Wrangler', '4-Door'), ('Ram', '2500/3500', 'Diesel Models'), ('Ram', '2500/3500', 'Gas Models'),
+                 ('Ram', '1500', 'Sport, Rebel')]
+        return [{'brand': b, 'model': m, 'trim': t, 'year': 2026, 'bonus_cash': 0} for b, m, t in names]
+
+    def test_holiday_bonus_for_everyone_reaches_every_named_model_once(self):
+        from services.pdfplumber_parser import attach_bonus_for_everyone, read_bonus_rules, read_special_offers
+        assert {r['kind'] for r in read_bonus_rules(self.PAGES)} == {'all'}
+        programs = self._programs()
+        programs[0]['bonus_cash'] = 900                         # déjà lue dans le tableau : pas doublée
+        attach_bonus_for_everyone(programs, read_special_offers(self.PAGES, for_everyone=True))
+        assert [p['bonus_cash'] for p in programs] == [900, 900, 0, 0]
+        assert programs[1]['bonus_cash_program']['code'] == '2618Z1'
+
+    def test_certificate_page_without_a_code_in_its_title(self):
+        from services.pdfplumber_parser import read_special_offers
+        offers = read_special_offers(self.PAGES)
+        assert [(o['code'], o['amount'], o['tax'], o['vin_list']) for o in offers] == [('2634Z1', 600, 'before', True)]
+
+
 # ============ Codes de modèle possibles selon la version ============
 
 class TestModelCodeSuggest:

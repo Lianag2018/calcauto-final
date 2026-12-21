@@ -236,3 +236,10 @@ def test_dealer_rebate_travels_from_etradevalue_and_follows_a_personal_card():
         {"stock_no": "46174", "owner_id": inventory.SHARED_OWNER, "rabais_concession": 4552.99},
         {"stock_no": "46174", "owner_id": "moi", "net_cost": 60000}], "moi")
     assert kept == [{"stock_no": "46174", "owner_id": "moi", "net_cost": 60000, "rabais_concession": 4552.99}]
+
+
+def test_vin_list_certificate_is_conditional_and_all_customers_is_not():
+    # Décembre 2026, page 12 : 2634N1, « Eligible Customers All » mais seulement les NIV de la liste, cuir.
+    assert loans.is_loyalty({"name": "Targeted Inventory Clear-Out Cash", "eligible_customers": "All", "vin_list": True})
+    assert loans.is_loyalty({"name": "Ram & Jeep Loyalty Bonus Cash", "eligible_customers": ""})
+    assert not loans.is_loyalty({"name": "Holiday Bonus Cash", "eligible_customers": "All", "vin_list": False})
