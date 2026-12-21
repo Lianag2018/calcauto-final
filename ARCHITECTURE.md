@@ -583,6 +583,10 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
 
 ### Page « Loans » d'eTradeValue : meilleure location par stock (18 dec. 2026, demande de Daniel)
 
+- **Rabais de la concession** (21 déc. 2026, règle de Daniel) : `rabais_concession` (lu par eTradeValue sur le site,
+  rabais du fabricant exclus) est appliqué avant taxes, en plus du lease cash : `loans.site_rebate`. Le résiduel
+  reste sur le plein prix. Dans le calculateur, choisir un véhicule neuf remplit la case « Rabais concess. »
+  (financement et location, modifiable) : `frontend/utils/dealerRebate.ts`. Vide ou 0 = rien ne change.
 - **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
 - **Détail du loan** (18 déc. 2026) : chaque ligne porte `details` (prix, rabais avant taxes, frais, taxe de luxe, lease cash, coût capitalisé, rabais après taxes, coût net, résiduel en % et en $, taux, terme, km, mensuel, aux 2 semaines, semaine) : `services/loans.lease_breakdown`, même formule que `weekly_payment`.
 `POST /api/etv/loans {action, dealer, username, brands, rules}`, appele par eTradeValue seulement (signature
@@ -603,12 +607,12 @@ la Fiat 500e, puis recalcul). Rien n'est envoye a personne.
   (ligne de taux, ligne residuelle P0 a P10, ajustement km) ; verifiee le 18 dec. sur les 64 programmes de
   decembre : memes lignes que le calculateur.
 - **Mis de cote** : une fiche entree a la main, absente du site et de DealerConnect, de plus de 45 jours.
-- **Quand** (`services/etv_loans.py`) : `due_reason` = 1 jour apres le dernier depot de PDF (programmes du
+- **Quand** (`services/etv_loans.py`) : `due_reason` = chaque jour (prix et rabais du site), 1 jour apres le dernier depot de PDF (programmes du
   mois ou guide SCI : `data_files` `sci_*`) et le 17 du mois apres 6 h (Montreal). Boucle du serveur toutes
   les 30 min (`etv_loans.watch`, lancee au demarrage) ; si le serveur dormait, la prochaine ouverture de la
   page lance le calcul manque. Resultat garde par concession dans `loans_snapshots` ; reglages (compte qui
   a ouvert la page, marques, rabais ajoutes) dans `loans_settings`.
-- **Essais** : `tests/test_loans.py` (15).
+- **Essais** : `tests/test_loans.py`.
 
 ### Vue « Mon equipe » d'eTradeValue : lecture des calculs d'une concession (3 dec. 2026)
 `POST /api/etv/team-crm {dealer}`, appele par eTradeValue seulement (signature `CALCAUTO_LINK_SECRET`,

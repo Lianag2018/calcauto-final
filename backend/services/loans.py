@@ -14,6 +14,9 @@ Rabais :
   jamais incluse : le conseiller la coche seulement si le client y a droit. Une offre sans
   clientèle visée (ex. 2618H1, boni des Fêtes) s'applique à tous.
 - Rabais ajoutés par l'admin (ex. subvention gouvernementale), par marque, modèle et année.
+- Rabais mis par la concession elle-même sur son site (`rabais_concession`, 21 déc. 2026) : avant
+  taxes, en plus du lease cash, comme le site le fait en location. Les rabais du fabricant affichés
+  sur le site n'y sont pas : ils viennent déjà du programme.
 - Jamais le crédit de livraison (Delivery Credit).
 
 Taxe de luxe : sauf camions lourds (2500 à 5500, châssis-cabine), base = prix + frais de
@@ -38,6 +41,8 @@ STAGE_LABELS = {"en_stock": "En stock (DealerConnect)", "en_route": "En transit"
 MANUAL_STALE_DAYS = 45
 DAY_OF_MONTH = 17
 DELAY_AFTER_DEPOSIT = timedelta(days=1)
+# Prix et rabais du site changent sans dépôt de PDF : au moins un calcul par jour (21 déc. 2026).
+MAX_AGE = timedelta(days=1)
 
 
 def _num(value: Any) -> float:
@@ -121,6 +126,14 @@ def manual_rebates(rules: Iterable[Dict[str, Any]], vehicle: Dict[str, Any]) -> 
         out.append({"code": "", "label": str(rule.get("label") or "Rabais ajouté"), "amount": _num(rule["amount"]),
                     "after_tax": rule.get("after_tax", True) is not False, "manual": True})
     return out
+
+
+def site_rebate(vehicle: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Rabais additionnel de la concession affiché sur son site (jamais plus que le prix)."""
+    amount = _num(vehicle.get("rabais_concession"))
+    if amount <= 0 or amount >= max(_num(vehicle.get("calc_price")), _num(vehicle.get("pdsf"))):
+        return []
+    return [{"code": "", "label": "Rabais de la concession (site)", "amount": round(amount, 2), "after_tax": False}]
 
 
 # === Calcul ===
@@ -253,10 +266,12 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
                                          program.get("trim") or "", v.get("body_style") or "") or pool[0]
         offers = program_offers(program, v)
         extra = manual_rebates(with_default_rules(rules), v)
-        everyone = offers["all"] + extra
+        dealer = site_rebate(v)
+        bonuses = offers["all"] + extra
         program_bonus = _num(program.get("bonus_cash"))
         if program_bonus:
-            everyone.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
+            bonuses.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
+        everyone = dealer + bonuses
         after = sum(o["amount"] for o in everyone if o["after_tax"])
         before = sum(o["amount"] for o in everyone if not o["after_tax"])
         ctx = {"price": base["price"], "rate": rate, "residual": residual, "km_adj": km_adj,
@@ -268,7 +283,8 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
             rows.append({**base, "program": _program_name(program), "issue": "Aucun terme offert en location"})
             continue
         other = _best(ctx, after, before, "Std" if best["option"] == "Alt" else "Alt")
-        without = _best(ctx, 0, 0) if everyone else None
+        # Sans les bonis ni la subvention ; le rabais de la concession fait partie du prix.
+        without = _best(ctx, 0, sum(o["amount"] for o in dealer)) if bonuses else None
         loyalty = offers["loyalty"]
         with_loyalty = _best(ctx, after + sum(o["amount"] for o in loyalty if o["after_tax"]),
                              before + sum(o["amount"] for o in loyalty if not o["after_tax"])) if loyalty else None
@@ -317,4 +333,6 @@ def due_reason(now: datetime, last_deposit: Optional[datetime], last_run: Option
         start = local.replace(hour=6, minute=0, second=0, microsecond=0) + timedelta(hours=5)
         if last_run is None or last_run < start:
             return f"Vérification du {DAY_OF_MONTH} du mois"
+    if last_run and now - last_run >= MAX_AGE:
+        return "Mise à jour du jour (prix et rabais du site)"
     return None

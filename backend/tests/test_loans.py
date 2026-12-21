@@ -197,3 +197,42 @@ def test_every_amount_of_the_chosen_loan_is_listed():
     assert d["net_cap_cost"] == round(d["cap_cost"] - 2000, 2)
     assert d["residual_value"] == round(72140 * d["residual_pct"] / 100, 2)
     assert d["monthly"] > d["biweekly"] > d["weekly"] > 0
+
+
+def test_dealer_rebate_from_the_site_lowers_the_lease_before_tax():
+    # Règle de Daniel, 21 déc. 2026 : le rabais mis par la concession sur son site compte dans la location.
+    base = build([vehicle("46174", ("Ram", "1500", "Express"), "tx", 72140)])["46174"]
+    row = build([vehicle("46174", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession=4552.99)])["46174"]
+    assert {"label": "Rabais de la concession (site)", "amount": 4552.99, "manual": False} in row["rebates"]
+    d = row["details"]
+    assert d["rebates_before_tax"] == 4552.99 and d["price"] == 72140
+    assert d["cap_cost"] == round(base["details"]["cap_cost"] - 4552.99, 2)
+    assert d["residual_value"] == base["details"]["residual_value"]        # le résiduel reste sur le plein prix
+    assert row["weekly"] == round(loans.weekly_payment(72140, 72140, 0, 3.99, 60, 42, 12000, 2000, 4552.99, True)[0], 2)
+    assert row["weekly"] < base["weekly"]
+    assert row["weekly"] < row["weekly_without_bonus"] < base["weekly_without_bonus"]  # « sans les bonis » le garde
+
+
+def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
+    base = build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140)])["X"]
+    for amount in (0, None, "", -500, 72140, 90000):
+        assert build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession=amount)])["X"] == base
+
+
+def test_recomputed_every_day_for_site_rebates():
+    deposit, last = datetime(2026, 12, 2, 14, 0), datetime(2026, 12, 20, 15, 0)
+    assert loans.due_reason(datetime(2026, 12, 21, 14, 0), deposit, last) is None
+    assert "site" in loans.due_reason(datetime(2026, 12, 21, 15, 0), deposit, last)
+
+
+def test_dealer_rebate_travels_from_etradevalue_and_follows_a_personal_card():
+    from services import etv_inventory
+    row = {"stock": "46174", "type": "neuf", "brand": "Jeep", "price": 51900, "pdsf": 68193, "rabais_concession": 4552.99}
+    assert etv_inventory.to_shared({"vehicles": [row]}, "S")[0]["rabais_concession"] == 4552.99
+    assert etv_inventory.to_vehicles({"vehicles": [row], "stellantis": True}, "autre")[0]["rabais_concession"] == 4552.99
+    assert etv_inventory.to_shared({"vehicles": [{**row, "rabais_concession": None}]}, "S")[0]["rabais_concession"] == 0
+    inventory = pytest.importorskip("routers.inventory")
+    kept = inventory._dedupe_by_stock([
+        {"stock_no": "46174", "owner_id": inventory.SHARED_OWNER, "rabais_concession": 4552.99},
+        {"stock_no": "46174", "owner_id": "moi", "net_cost": 60000}], "moi")
+    assert kept == [{"stock_no": "46174", "owner_id": "moi", "net_cost": 60000, "rabais_concession": 4552.99}]
