@@ -1657,6 +1657,15 @@ def auto_detect_pages(pdf_content: bytes) -> Dict:
              'lease': 'Lease Landscapes'}
     result['sections'] = [{'name': names[item['type']], 'type': item['type'], 'pages': item['pages']}
                           for item in result['detected_sections']]
+    # Les autres sections (bonis, fidélité, règles…) sont lues à chaque import : l'écran les montre.
+    rates = ('RATE LANDSCAPE', 'LEASE LANDSCAPE', 'NON- PRIME', 'NON-PRIME')
+    result['other_sections'] = []
+    for idx, (name, toc_page) in enumerate(toc):
+        if any(r in name.upper() for r in rates):
+            continue
+        end = toc[idx + 1][1] - 1 if idx + 1 < len(toc) else total_pages
+        start = min(toc_page + 1, end) if end >= toc_page else toc_page
+        result['other_sections'].append({'name': name, 'pages': f"{start}-{end}" if end > start else str(start)})
 
     logger.info(
         f"[AutoDetect] TOC-based: Retail={result['retail_start']}-{result['retail_end']}, "

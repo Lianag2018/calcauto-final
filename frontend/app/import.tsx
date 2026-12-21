@@ -20,6 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import * as DocumentPicker from 'expo-document-picker';
 
 import { API_URL } from '../utils/api';
+import { bonusSummary, kindText, money, IMPORT_TEXT, ImportLang } from '../utils/importBonuses';
 
 interface RatesData {
   rate_36: number;
@@ -101,6 +102,8 @@ export default function ImportScreen() {
   
   // Auto-detection state
   const [detectedSections, setDetectedSections] = useState<any>(null);
+  const [importLang, setImportLang] = useState<ImportLang>('fr');
+  const it = IMPORT_TEXT[importLang];
   const [scanning, setScanning] = useState(false);
   const [selectedSectionIndices, setSelectedSectionIndices] = useState<Set<number>>(new Set());
   
@@ -843,6 +846,30 @@ export default function ImportScreen() {
         })}
       </View>
 
+      {(detectedSections?.other_sections || []).length > 0 && (
+        <View style={{ marginBottom: 20 }} data-testid="auto-sections">
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
+            <Text style={{ color: '#e6c65a', fontWeight: '700', fontSize: 14, flex: 1 }}>{it.autoTitle}</Text>
+            <TouchableOpacity onPress={() => setImportLang(importLang === 'fr' ? 'en' : 'fr')}>
+              <Text style={{ color: '#9aa3b1', fontWeight: '700', fontSize: 12 }}>{it.langButton}</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={{ color: '#9aa3b1', fontSize: 12, marginBottom: 8 }}>{it.autoHint}</Text>
+          {detectedSections.other_sections.map((section: any, idx: number) => {
+            const style = getSectionStyle(section.name);
+            return (
+              <View key={idx} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12,
+                borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.03)', marginBottom: 6 }}>
+                <Ionicons name="checkmark-circle" size={18} color={style.color} />
+                <Text style={{ color: '#d6dae1', fontSize: 13, flex: 1, marginLeft: 10 }}>{section.name}</Text>
+                <Text style={{ color: style.color, fontSize: 11, fontWeight: '600', marginRight: 8 }}>{style.badge}</Text>
+                <Text style={{ color: '#9aa3b1', fontSize: 12 }}>p.{section.pages}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
       {/* Extract Button */}
       <TouchableOpacity
         style={[styles.extractButton, (extracting || (tocSections.length > 0 && selectedSectionIndices.size === 0)) && styles.buttonDisabled]}
@@ -994,6 +1021,30 @@ export default function ImportScreen() {
       </Text>
       
       <ScrollView style={styles.programsList}>
+        <View style={{ backgroundColor: 'rgba(230,198,90,0.08)', borderRadius: 10, padding: 12, marginBottom: 12,
+          borderWidth: 1, borderColor: 'rgba(230,198,90,0.35)' }} data-testid="bonus-summary">
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={{ color: '#e6c65a', fontWeight: '700', fontSize: 15, flex: 1 }}>{it.bonusTitle}</Text>
+            <TouchableOpacity onPress={() => setImportLang(importLang === 'fr' ? 'en' : 'fr')}>
+              <Text style={{ color: '#9aa3b1', fontWeight: '700', fontSize: 12 }}>{it.langButton}</Text>
+            </TouchableOpacity>
+          </View>
+          {bonusSummary(programs).length === 0 && (
+            <Text style={{ color: '#FF6B6B', fontSize: 13 }}>{it.noBonus}</Text>
+          )}
+          {bonusSummary(programs).map((b, i) => (
+            <View key={i} style={{ paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: '#2a2f38' }}>
+              <Text style={{ color: '#f4f1ea', fontWeight: '700', fontSize: 14 }}>
+                {money(b.amount, importLang)} · {b.name || b.code}{b.code ? ` (${b.code})` : ''}
+              </Text>
+              <Text style={{ color: '#d6dae1', fontSize: 12, marginTop: 2 }}>
+                {kindText(b.kind, importLang)} · {b.tax === 'before' ? it.before : it.after} · {it.vehicles(b.vehicles.length)}
+              </Text>
+              {!!b.condition && <Text style={{ color: '#9aa3b1', fontSize: 12, marginTop: 2 }}>{b.condition}</Text>}
+              {!!b.eligible && <Text style={{ color: '#9aa3b1', fontSize: 12, marginTop: 2 }}>{it.eligible} : {b.eligible}</Text>}
+            </View>
+          ))}
+        </View>
         {programs.map((prog, index) => (
           <View key={index} style={styles.programCard}>
             <View style={styles.programCardHeader}>
@@ -1029,9 +1080,15 @@ export default function ImportScreen() {
               <View style={styles.programDetailRow}>
                 <Text style={styles.programDetailLabel}>Bonus Cash:</Text>
                 <Text style={styles.programDetailValue}>
-                  {formatCurrency(prog.bonus_cash)}
+                  {formatCurrency(prog.bonus_cash)}{(prog as any).bonus_cash_program?.name ? ` · ${(prog as any).bonus_cash_program.name}` : ''}
                 </Text>
               </View>
+              {!!(prog as any).loyalty_bonus_cash && (
+                <View style={styles.programDetailRow}>
+                  <Text style={styles.programDetailLabel}>{it.loyaltyLine}</Text>
+                  <Text style={styles.programDetailValue}>{formatCurrency((prog as any).loyalty_bonus_cash)}</Text>
+                </View>
+              )}
               <View style={styles.programDetailRow}>
                 <Text style={styles.programDetailLabel}>Option 1:</Text>
                 <Text style={prog.option1_rates ? styles.programDetailValue : styles.programDetailNA}>
