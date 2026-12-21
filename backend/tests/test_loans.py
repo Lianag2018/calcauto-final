@@ -325,12 +325,18 @@ def test_3500_uses_its_own_residual_and_its_cab():
                                "residual_percentages": {"60": n}} for m, b, n in lines]}
     rates = {"vehicles_2026": [{"brand": "Ram", "model": "Ram 2500/3500 Diesel Models (excl Chassis Cab Models)",
                                 "lease_cash": 11000, "standard_rates": {"60": 8.99}, "alternative_rates": None}]}
-    body = loans.hd_residual_body("Long Crew Cab", "4WD/4-Wheel Drive/4x4")
+    body = loans.hd_residual_body("Crew Cab", "4WD/4-Wheel Drive/4x4", "Long")
     assert body == "Crew Cab LWB 4WD" and loans.hd_residual_body("Mega", "4x2") == "Mega Cab 2WD"
+    assert loans.hd_residual_body("Crew Cab", "4x4", "Short") == "Crew Cab SWB 4WD"
     assert loans.hd_residual_body("Crew Cab", "4x4") == "" and loans.hd_residual_body(None, None) == ""
     car = vehicle("H1", ("Ram", "3500", "Big Horn"), "dsl", 110568, body_style="Pickup", residual_body=body)
     row = loans.build([car], HD, rates, residuals, ())["rows"][0]
     assert row["residual_line"] == "3500 Big Horn Crew Cab LWB 4WD" and row["weekly"] > 0
+
+
+def test_hd_body_comes_from_the_invoice_code():
+    got = [loans.hd_body_from_code(c) for c in ("D28H92", "DJ7M81", "DJ7X91", "DJ2L62", "DT6H98", "", None)]
+    assert got == ["Crew Cab LWB 4WD", "Mega Cab 4WD", "Crew Cab SWB 4WD", "Reg Cab 2WD", "", "", ""]
 
 
 def _compass(altitude_cash):

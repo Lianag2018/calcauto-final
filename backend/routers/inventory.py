@@ -931,7 +931,7 @@ async def _decode_vin(vin: str) -> Dict[str, str]:
     if len(vin) != 17:
         return {}
     cached = await db.vin_decodes.find_one({"vin": vin}, {"_id": 0})
-    if cached:
+    if cached and "bed" in cached:
         return cached
     try:
         async with httpx.AsyncClient(timeout=8) as client:
@@ -940,12 +940,13 @@ async def _decode_vin(vin: str) -> Dict[str, str]:
         row = (response.json().get("Results") or [{}])[0]
     except Exception as e:
         logger.warning(f"Décodage du NIV impossible: {e}")
-        return {}
+        return cached or {}
     decoded = {
         "vin": vin,
         "trim": (row.get("Trim") or row.get("Series") or "").strip(),
         "cab": (row.get("Series2") if "cab" in (row.get("Series2") or "").lower() else row.get("BodyCabType") or "").strip(),
         "drive": (row.get("DriveType") or "").strip(),
+        "bed": (row.get("BedType") or "").strip(),     # boîte « Long » ou « Short » (résiduel des Ram HD)
     }
     if decoded["trim"] or decoded["cab"] or decoded["drive"]:
         await db.vin_decodes.update_one({"vin": vin}, {"$set": decoded}, upsert=True)

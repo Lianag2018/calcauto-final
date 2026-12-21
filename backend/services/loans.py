@@ -279,13 +279,21 @@ def _same_result(row: Dict[str, Any]) -> Dict[str, Any]:
     return {k: x for k, x in row.items() if k not in ("program", "rate_line", "residual_line")}
 
 
-def hd_residual_body(cab: Any, drive: Any) -> str:
-    """Carrosserie du guide résiduel d'un Ram 2500/3500, d'après le NIV décodé ("Long Crew Cab", "4x4")."""
-    cab, drive = _low(cab), _low(drive)
+def hd_residual_body(cab: Any, drive: Any, bed: Any = "") -> str:
+    """Carrosserie du guide résiduel d'un Ram 2500/3500, d'après le NIV décodé (« Crew Cab », « 4x4 », « Long »)."""
+    cab, drive, bed = _low(cab), _low(drive), _low(bed)
     name = ("Mega Cab" if "mega" in cab else "Reg Cab" if "reg" in cab
-            else "Crew Cab LWB" if "long" in cab else "Crew Cab SWB" if "short" in cab else "")
+            else f"Crew Cab {'LWB' if 'long' in bed else 'SWB'}" if "crew" in cab and bed in ("long", "short") else "")
     wheels = "4WD" if "4x4" in drive or "4wd" in drive else "2WD" if "4x2" in drive else ""
     return f"{name} {wheels}" if name and wheels else ""
+
+
+def hd_body_from_code(code: Any) -> str:
+    """Même carrosserie, lue dans le code de la facture : DJ7/D28 = 4x4, 91 = boîte courte, 92 = longue, 81 = Mega."""
+    code = str(code or "").upper().strip()
+    wheels = {"DJ7": "4WD", "D28": "4WD", "DJ2": "2WD", "D23": "2WD"}.get(code[:3], "")
+    name = {"91": "Crew Cab SWB", "92": "Crew Cab LWB", "81": "Mega Cab", "62": "Reg Cab"}.get(code[4:], "")
+    return f"{name} {wheels}" if name and wheels and len(code) == 6 else ""
 
 
 def _program_row(v: Dict[str, Any], base: Dict[str, Any], program: Dict[str, Any], lease_rates: Dict[str, Any],
