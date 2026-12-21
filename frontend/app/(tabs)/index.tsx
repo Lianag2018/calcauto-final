@@ -30,7 +30,7 @@ import html2canvas from 'html2canvas';
 import { AnimatedSplashScreen } from '../../components/AnimatedSplashScreen';
 import { GaugeMark } from '../../components/GaugeMark';
 import { noProgramsText } from '../../utils/programBrands';
-import { siteDealerRebate } from '../../utils/dealerRebate';
+import { siteDealerRebate, rebateForRate } from '../../utils/dealerRebate';
 import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, pairDesired, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, applyDealerFees, feeAfterDealer, RDPRM_FEE, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
@@ -875,7 +875,7 @@ export default function HomeScreen() {
       kmPerYear: leaseKmPerYear,
       fraisDossier: parseFloat(fraisDossier) || 0,
       totalAccessoires,
-      rabaisConcess: parseFloat(leaseRabaisConcess) || 0,
+      rabaisConcess: rebateForRate('standard', leaseRabaisConcess),
       soldeReporte,
       tradeValue: tradeVal,
       tradeOwed,
@@ -901,7 +901,7 @@ export default function HomeScreen() {
     }
     // Alternative option (lower rate, Alternative Lease Cash when the program has one)
     if (alternativeRate !== null) {
-      results.alternative = computeLeasePayment({ ...baseInputs, rate: alternativeRate, leaseCash: altLeaseCashVal });
+      results.alternative = computeLeasePayment({ ...baseInputs, rabaisConcess: rebateForRate('alternative', leaseRabaisConcess), rate: alternativeRate, leaseCash: altLeaseCashVal });
     }
 
     // Determine best lease option
@@ -936,7 +936,7 @@ export default function HomeScreen() {
           price, pdsf,
           fraisDossier: parseFloat(fraisDossier) || 0,
           totalAccessoires,
-          rabaisConcess: parseFloat(leaseRabaisConcess) || 0,
+          rabaisConcess: rebateForRate('standard', leaseRabaisConcess),
           soldeReporte,
           tradeValue: tradeVal,
           tradeOwed,
@@ -946,7 +946,7 @@ export default function HomeScreen() {
         };
 
         if (altRate !== null) {
-          const r = computeLeaseForGrid({ ...gridInputs, rate: altRate, leaseCash: altLeaseCashVal, term: t, residualPct: adjResPct });
+          const r = computeLeaseForGrid({ ...gridInputs, rabaisConcess: rebateForRate('alternative', leaseRabaisConcess), rate: altRate, leaseCash: altLeaseCashVal, term: t, residualPct: adjResPct });
           const entry = { ...r, kmPerYear: km, option: 'alt', optionLabel: 'Alt' };
           grid.push(entry);
           if (!bestOption || r.monthly < bestOption.monthly) {
@@ -4216,9 +4216,9 @@ export default function HomeScreen() {
                                   <Text style={styles.leaseCardTaxLine}>TVQ (9.975%): {formatCurrencyDecimal(leaseResult.alternative.tvqOnPayment)}</Text>
                                 </View>
                               )}
-                              {leaseResult.alternative.rabaisConcess > 0 && (
-                                <Text style={styles.leaseCardRabaisLine}>
-                                  {lang === 'fr' ? 'Rabais concess.' : 'Dealer disc.'}: -{formatCurrency(leaseResult.alternative.rabaisConcess)}
+                              {leaseResult.standard && leaseResult.standard.rabaisConcess > 0 && (
+                                <Text style={styles.leaseCardRabaisLine} data-testid="lease-alt-no-dealer-rebate">
+                                  {lang === 'fr' ? 'Sans le rabais concess. (non jumelable au taux réduit)' : 'Without dealer discount (not combinable with the reduced rate)'}
                                 </Text>
                               )}
                             </View>

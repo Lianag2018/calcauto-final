@@ -6,6 +6,8 @@ eTradeValue a déjà vérifié que la personne est admin de cette concession.
 Actions :
 - `get` : le dernier calcul gardé pour la concession (et lance le recalcul s'il est dû) ;
 - `refresh` : recalcule maintenant (« Recalculer maintenant ») ;
+- `choice` : garde la possibilité cochée sur la fiche d'un véhicule (déjà calculée, rien à recalculer) ;
+  oubliée au changement de mois de programme ou si le rabais change. La fidélité n'est jamais gardée ;
 - `rules` : enregistre les rabais ajoutés par l'admin (ex. subvention gouvernementale) ;
 - `tick` : appelé régulièrement ; recalcule chaque concession dont le calcul est dû.
 
@@ -30,9 +32,11 @@ from services.etv_link import LinkError, account_email, clean_brands, link_secre
 logger = logging.getLogger(__name__)
 SKEW_SECONDS = 300
 DEALER_RE = r"[a-z0-9][a-z0-9-]{0,60}"
-ACTIONS = ("get", "refresh", "rules", "tick")
+ACTIONS = ("get", "refresh", "rules", "choice", "tick")
 MAX_RULES = 40
+MAX_CHOICES = 500
 _running: Dict[str, asyncio.Task] = {}
+_again: set = set()      # demande reçue pendant un calcul : on recalcule une fois de plus
 
 
 def verify(raw: bytes, timestamp, signature, now=None) -> Dict[str, Any]:
@@ -55,7 +59,10 @@ def verify(raw: bytes, timestamp, signature, now=None) -> Dict[str, Any]:
     dealer = str(data.get("dealer") or "").strip().lower()
     if data["action"] != "tick" and not re.fullmatch(DEALER_RE, dealer):
         raise LinkError(400, "Concession invalide.")
-    return {"action": data["action"], "dealer": dealer, "username": str(data.get("username") or "")[:80],
+    choice = clean_choice(data.get("choice"))
+    if data["action"] == "choice" and not choice:
+        raise LinkError(400, "Choix invalide.")
+    return {"choice": choice, "action": data["action"], "dealer": dealer, "username": str(data.get("username") or "")[:80],
             "brands": clean_brands(data.get("brands")), "rules": clean_rules(data.get("rules"))}
 
 
@@ -78,6 +85,26 @@ def clean_rules(rules: Any) -> List[Dict[str, Any]]:
                     "amount": amount, "after_tax": rule.get("after_tax", True) is not False,
                     "active": rule.get("active", True) is not False})
     return out
+
+
+def clean_choice(choice: Any) -> Optional[Dict[str, Any]]:
+    """Cases cochées sur la fiche d'un véhicule ; None si la demande n'est pas valable."""
+    if not isinstance(choice, dict) or not re.fullmatch(r"[A-Za-z0-9-]{1,30}", str(choice.get("stock") or "")):
+        return None
+    try:
+        amount = round(float(choice.get("amount") or 0), 2)
+    except (TypeError, ValueError):
+        return None
+    if not 0 <= amount <= 100000:
+        return None
+    if choice.get("option") not in ("", "std+", "alt", "alt+"):
+        return None
+    return {"stock": str(choice["stock"]), "amount": amount, "option": choice["option"]}
+
+
+def choices_for(settings: Dict[str, Any], month: Any, year: Any) -> Dict[str, Dict[str, Any]]:
+    """Choix encore valables : ceux faits pendant ce mois de programme."""
+    return {c["stock"]: c for c in settings.get("choices") or [] if c.get("period") == f"{year}-{month}"}
 
 
 async def last_deposit(db) -> Optional[datetime]:
@@ -118,9 +145,9 @@ async def compute(db, dealer: str, reason: str) -> Dict[str, Any]:
     user = await _user_for(db, settings)
     vehicles = await inventory_for(user)
     programs = await _latest_programs()
+    period = programs[0] if programs else {}
     result = loans.build(vehicles, programs, await get_sci_lease_rates(), await get_sci_residuals(),
                          settings.get("rules") or [], shared_owner=SHARED_OWNER)
-    period = programs[0] if programs else {}
     snapshot = {"_id": dealer, "computed_at": datetime.utcnow(), "reason": reason,
                 "program_month": period.get("program_month"), "program_year": period.get("program_year"),
                 **result}
@@ -132,11 +159,15 @@ def start(db, dealer: str, reason: str) -> bool:
     """Lance le calcul en arrière-plan ; faux s'il tourne déjà pour cette concession."""
     task = _running.get(dealer)
     if task and not task.done():
+        _again.add(dealer)
         return False
 
     async def run():
         try:
             await compute(db, dealer, reason)
+            while dealer in _again:
+                _again.discard(dealer)
+                await compute(db, dealer, reason)
         except Exception as exc:  # une panne ne casse jamais le serveur
             logger.warning(f"[loans] calcul impossible pour {dealer}: {type(exc).__name__}: {exc}")
             await db.loans_snapshots.update_one({"_id": dealer}, {"$set": {
@@ -165,12 +196,19 @@ async def handle(db, req: Dict[str, Any]) -> Dict[str, Any]:
         update["username"] = req["username"]
     if req["action"] == "rules":
         update["rules"] = req["rules"]
+    if req["action"] == "choice":
+        shown = await db.loans_snapshots.find_one({"_id": dealer}) or {}
+        saved = (await db.loans_settings.find_one({"_id": dealer}) or {}).get("choices") or []
+        fresh = {**req["choice"], "by": req["username"], "at": datetime.utcnow(),
+                 "period": f"{shown.get('program_year')}-{shown.get('program_month')}"}
+        update["choices"] = [c for c in saved if c.get("stock") != fresh["stock"]][-(MAX_CHOICES - 1):] + [fresh]
     await db.loans_settings.update_one({"_id": dealer}, {"$set": {**update, "updated_at": datetime.utcnow()}},
                                        upsert=True)
     snapshot = await db.loans_snapshots.find_one({"_id": dealer})
     started = False
-    if req["action"] in ("refresh", "rules"):
-        started = start(db, dealer, "Demande de l'admin" if req["action"] == "refresh" else "Rabais ajoutés modifiés")
+    reasons = {"refresh": "Demande de l'admin", "rules": "Rabais ajoutés modifiés"}
+    if req["action"] in reasons:
+        started = start(db, dealer, reasons[req["action"]])
     else:
         reason = loans.due_reason(datetime.utcnow(), await last_deposit(db), (snapshot or {}).get("computed_at"))
         if reason or not snapshot or not snapshot.get("computed_at"):
@@ -178,6 +216,8 @@ async def handle(db, req: Dict[str, Any]) -> Dict[str, Any]:
     settings = await db.loans_settings.find_one({"_id": dealer}) or {}
     task = _running.get(dealer)
     return {"success": True, "dealer": dealer, "running": bool(task and not task.done()), "started": started,
+            "choices": {k: {"amount": c["amount"], "option": c["option"]} for k, c in choices_for(
+                settings, (snapshot or {}).get("program_month"), (snapshot or {}).get("program_year")).items()},
             "rules": settings.get("rules") or [], "last_deposit": _iso(await last_deposit(db)),
             **_public(snapshot)}
 

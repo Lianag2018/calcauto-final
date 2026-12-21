@@ -199,24 +199,77 @@ def test_every_amount_of_the_chosen_loan_is_listed():
     assert d["monthly"] > d["biweekly"] > d["weekly"] > 0
 
 
-def test_dealer_rebate_from_the_site_lowers_the_lease_before_tax():
-    # Règle de Daniel, 21 déc. 2026 : le rabais mis par la concession sur son site compte dans la location.
-    base = build([vehicle("46174", ("Ram", "1500", "Express"), "tx", 72140)])["46174"]
-    row = build([vehicle("46174", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession=4552.99)])["46174"]
+def built(car, program, price, rebate):
+    return build([vehicle("X", car, program, price, rabais_concession=rebate)])["X"]
+
+
+def test_dealer_rebate_is_automatic_when_only_the_standard_rate_exists():
+    # Daniel, 21 déc. 2026 : un seul programme (ex. Wrangler 2 portes, Compass Sport, Cherokee Base) = automatique.
+    car = ("Ram", "1500", "TRX")
+    base, row = built(car, "trx", 90000, 0), built(car, "trx", 90000, 4552.99)
+    assert row["dealer_rebate"] == {"amount": 4552.99, "mode": "auto"} and base["dealer_rebate"] is None
     assert {"label": "Rabais de la concession (site)", "amount": 4552.99, "manual": False} in row["rebates"]
     d = row["details"]
-    assert d["rebates_before_tax"] == 4552.99 and d["price"] == 72140
+    assert d["rebates_before_tax"] == 4552.99 and d["price"] == 90000
     assert d["cap_cost"] == round(base["details"]["cap_cost"] - 4552.99, 2)
     assert d["residual_value"] == base["details"]["residual_value"]        # le résiduel reste sur le plein prix
-    assert row["weekly"] == round(loans.weekly_payment(72140, 72140, 0, 3.99, 60, 42, 12000, 2000, 4552.99, True)[0], 2)
     assert row["weekly"] < base["weekly"]
-    assert row["weekly"] < row["weekly_without_bonus"] < base["weekly_without_bonus"]  # « sans les bonis » le garde
+    assert [(p["id"], p["weekly"]) for p in row["possibilities"]] == [("std+", row["weekly"])]
+
+
+def test_every_possibility_is_ready_when_a_reduced_rate_exists():
+    car = ("Ram", "1500", "Express")
+    base, row = built(car, "tx", 72140, 0), built(car, "tx", 72140, 4552.99)
+    assert base["possibilities"] == [] and row["dealer_rebate"]["mode"] == "ask"
+    assert row["weekly"] == base["weekly"]                                  # sans choix, le rabais n'est pas compté
+    ready = {p["id"]: p for p in row["possibilities"]}
+    assert set(ready) == {"std+", "alt", "alt+", ""} and ready[""]["weekly"] == base["weekly"]
+    assert ready["alt"]["weekly"] == base["weekly"] and ready["alt"]["details"]["rebates_before_tax"] == 0
+    assert ready["alt+"]["weekly"] < ready["alt"]["weekly"] and ready["alt+"]["rate"] == ready["alt"]["rate"]
+    assert ready["std+"]["option"] == "Standard" and ready["std+"]["weekly"] < base["other_option"]["weekly"]
+    for p in ready.values():
+        assert p["details"]["weekly"] == p["weekly"]
+        assert any("concession" in r["label"] for r in p["rebates"]) == p["id"].endswith("+")
+
+
+def test_loyalty_is_ready_with_and_without_never_by_default():
+    row = built(("Ram", "1500", "RHO"), "rho", 90000, 1000)
+    key = row["loyalty"][0]["key"]
+    ready = {(p["id"], tuple(p["offers"])): p["weekly"] for p in row["possibilities"]}
+    assert len(ready) == 8
+    for oid in ("std+", "alt", "alt+", ""):
+        assert ready[(oid, (key,))] < ready[(oid, ())]
+    assert row["weekly"] == ready[("alt", ())] and not any("Loyalty" in r["label"] for r in row["rebates"])
+
+
+def test_loyalty_can_be_ticked_without_a_dealer_rebate_when_the_pdf_offers_it():
+    row = built(("Ram", "1500", "RHO"), "rho", 90000, 0)
+    assert [(p["id"], len(p["offers"])) for p in row["possibilities"]] == [("", 0), ("", 1)]
+    assert [p["weekly"] for p in row["possibilities"]] == [row["weekly"], row["weekly_with_loyalty"]]
+    assert built(("Ram", "1500", "TRX"), "trx", 90000, 0)["possibilities"] == []     # rien au PDF pour ce produit
+
+
+def test_vehicle_without_a_price_shows_no_payment():
+    row = built(("Ram", "1500", "Express"), "tx", 0, 0)
+    assert "Prix" in row["issue"] and "weekly" not in row
 
 
 def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
-    base = build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140)])["X"]
-    for amount in (0, None, "", -500, 72140, 90000):
-        assert build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession=amount)])["X"] == base
+    car = ("Ram", "1500", "TRX")
+    for amount in (None, "", -500, 90000, 95000):
+        assert built(car, "trx", 90000, amount) == built(car, "trx", 90000, 0)
+
+
+def test_choice_is_cleaned_and_forgotten_next_month():
+    from services import etv_loans
+    ok = etv_loans.clean_choice({"stock": "46119", "amount": "6202.99", "option": "std+", "x": 1})
+    assert ok == {"stock": "46119", "amount": 6202.99, "option": "std+"}
+    for bad in (None, {}, {"stock": "$x", "option": "alt"}, {"stock": "1", "amount": "abc", "option": "alt"},
+                {"stock": "1", "amount": 5, "option": "autre"}, {"stock": "1", "amount": 5}):
+        assert etv_loans.clean_choice(bad) is None
+    settings = {"choices": [{**ok, "period": "2026-12"}]}
+    assert etv_loans.choices_for(settings, 12, 2026)["46119"]["option"] == "std+"
+    assert etv_loans.choices_for(settings, 1, 2027) == {}
 
 
 def test_recomputed_every_day_for_site_rebates():
@@ -236,3 +289,10 @@ def test_dealer_rebate_travels_from_etradevalue_and_follows_a_personal_card():
         {"stock_no": "46174", "owner_id": inventory.SHARED_OWNER, "rabais_concession": 4552.99},
         {"stock_no": "46174", "owner_id": "moi", "net_cost": 60000}], "moi")
     assert kept == [{"stock_no": "46174", "owner_id": "moi", "net_cost": 60000, "rabais_concession": 4552.99}]
+
+
+def test_vin_list_certificate_is_conditional_and_all_customers_is_not():
+    # Décembre 2026, page 12 : 2634N1, « Eligible Customers All » mais seulement les NIV de la liste, cuir.
+    assert loans.is_loyalty({"name": "Targeted Inventory Clear-Out Cash", "eligible_customers": "All", "vin_list": True})
+    assert loans.is_loyalty({"name": "Ram & Jeep Loyalty Bonus Cash", "eligible_customers": ""})
+    assert not loans.is_loyalty({"name": "Holiday Bonus Cash", "eligible_customers": "All", "vin_list": False})

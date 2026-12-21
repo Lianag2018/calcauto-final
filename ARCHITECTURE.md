@@ -587,8 +587,19 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   rabais du fabricant exclus) est appliqué avant taxes, en plus du lease cash : `loans.site_rebate`. Le résiduel
   reste sur le plein prix. Dans le calculateur, choisir un véhicule neuf remplit la case « Rabais concess. »
   (financement et location, modifiable) : `frontend/utils/dealerRebate.ts`. Vide ou 0 = rien ne change.
+  **Page Loans** (`loans.dealer_rebate_plan`) : taux standard seulement au programme = compté d'office ; dès qu'un taux
+  réduit existe, `possibilities` porte chaque possibilité déjà calculée (`std+`, `alt`, `alt+`, avec et sans la fidélité)
+  et l'admin coche la bonne ; sans choix, le rabais n'est pas compté. Le choix est gardé dans `loans_settings.choices`
+  (action `choice`) par stock et par mois de programme, et tombe si le montant change. La fidélité n'est pas gardée ; elle
+  se coche pour chaque produit où le PDF l'offre, même sans rabais de la concession.
+  Un véhicule sans prix n'affiche aucun paiement.
+  **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
 - **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
 - **Détail du loan** (18 déc. 2026) : chaque ligne porte `details` (prix, rabais avant taxes, frais, taxe de luxe, lease cash, coût capitalisé, rabais après taxes, coût net, résiduel en % et en $, taux, terme, km, mensuel, aux 2 semaines, semaine) : `services/loans.lease_breakdown`, même formule que `weekly_payment`.
+- **Primes de décembre 2026** : `bonus_cash` = prime 2618 offerte à tous (« Holiday »), lue sur sa page de règles quand la
+  case du tableau en porte deux (`attach_bonus_for_everyone`). Sous condition, donc à cocher et jamais d'office :
+  fidélité 2646 (client) et certificat 2634 (Ram 1500 Sport ou Rebel en cuir, NIV sur la liste du concessionnaire).
+
 `POST /api/etv/loans {action, dealer, username, brands, rules}`, appele par eTradeValue seulement (signature
 `CALCAUTO_LINK_SECRET`, prefixe `loans:` sur l'heure et le corps). eTradeValue a deja verifie que la personne
 est admin de cette concession. Actions : `get` (dernier calcul garde, recalcul lance s'il est du), `refresh`
