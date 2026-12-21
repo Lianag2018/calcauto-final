@@ -138,12 +138,20 @@ async def _user_for(db, settings: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def compute(db, dealer: str, reason: str) -> Dict[str, Any]:
-    from routers.inventory import _latest_programs, inventory_for
+    from routers.inventory import _decode_vin, _latest_programs, inventory_for
     from routers.sci import get_sci_lease_rates, get_sci_residuals
     from services.shared_inventory import SHARED_OWNER
     settings = await db.loans_settings.find_one({"_id": dealer}) or {"_id": dealer}
     user = await _user_for(db, settings)
     vehicles = await inventory_for(user)
+    # Ram 2500/3500 : cabine, boîte et traction changent le résiduel et la fiche du site ne les dit pas.
+    for v in vehicles:
+        if str(v.get("model") or "").strip() in ("2500", "3500") and (v.get("type") or "neuf") == "neuf":
+            v["residual_body"] = loans.hd_body_from_code(v.get("invoice_code"))     # la facture fait foi
+            if not v["residual_body"]:
+                decoded = await _decode_vin(v.get("vin"))
+                v["residual_body"] = loans.hd_residual_body(decoded.get("cab"), decoded.get("drive"),
+                                                            decoded.get("bed"))
     programs = await _latest_programs()
     period = programs[0] if programs else {}
     result = loans.build(vehicles, programs, await get_sci_lease_rates(), await get_sci_residuals(),

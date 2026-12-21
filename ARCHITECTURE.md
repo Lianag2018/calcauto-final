@@ -594,6 +594,11 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   se coche pour chaque produit où le PDF l'offre, même sans rabais de la concession.
   Un véhicule sans prix n'affiche aucun paiement.
   **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
+- **Programme manquant** (21 déc. 2026) : le code de la facture DealerConnect (`invoice_code`) passe avant celui du site ; le moteur des Ram 2500 à 5500 est lu au 8e caractère du NIV (L diesel, J essence :
+  `program_matching.heavy_ram_engine`), ce qui départage les lignes Gas et Diesel. Plusieurs lignes possibles au même résultat
+  (Compass North, avec ou sans Altitude) = calcul montré ; résultats différents = lignes nommées, rien de choisi. Ram 2500/3500 :
+  résiduel du bon camion ; cabine, boîte et traction du code de la facture (`loans.hd_body_from_code`), sinon du NIV décodé
+  (`loans.hd_residual_body`).
 - **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
 - **Détail du loan** (18 déc. 2026) : chaque ligne porte `details` (prix, rabais avant taxes, frais, taxe de luxe, lease cash, coût capitalisé, rabais après taxes, coût net, résiduel en % et en $, taux, terme, km, mensuel, aux 2 semaines, semaine) : `services/loans.lease_breakdown`, même formule que `weekly_payment`.
 - **Primes de décembre 2026** : `bonus_cash` = prime 2618 offerte à tous (« Holiday »), lue sur sa page de règles quand la

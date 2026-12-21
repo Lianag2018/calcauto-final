@@ -87,7 +87,10 @@ async def attach(vehicles: List[Dict[str, Any]], user: Dict[str, Any]) -> None:
     shared = [v for v in vehicles if v.get("owner_id") == SHARED_OWNER and v.get("type") == "neuf"]
     found = await invoices(user) if shared else {}
     for vehicle in shared:
-        vehicle["net_cost"] = found.get(str(vehicle.get("vin") or "").strip().upper(), {}).get("cost", 0)
+        invoice = found.get(str(vehicle.get("vin") or "").strip().upper(), {})
+        vehicle["net_cost"] = invoice.get("cost", 0)
+        if invoice.get("model_code"):
+            vehicle["invoice_code"] = str(invoice["model_code"]).upper()
 
 
 async def pdf(user: Dict[str, Any], vin: str) -> bytes:

@@ -275,6 +275,97 @@ def _trx_program(vehicle: Dict[str, Any], program: Dict[str, Any], programs: Lis
     return trx or program
 
 
+def _same_result(row: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: x for k, x in row.items() if k not in ("program", "rate_line", "residual_line")}
+
+
+def hd_residual_body(cab: Any, drive: Any, bed: Any = "") -> str:
+    """Carrosserie du guide résiduel d'un Ram 2500/3500, d'après le NIV décodé (« Crew Cab », « 4x4 », « Long »)."""
+    cab, drive, bed = _low(cab), _low(drive), _low(bed)
+    name = ("Mega Cab" if "mega" in cab else "Reg Cab" if "reg" in cab
+            else f"Crew Cab {'LWB' if 'long' in bed else 'SWB'}" if "crew" in cab and bed in ("long", "short") else "")
+    wheels = "4WD" if "4x4" in drive or "4wd" in drive else "2WD" if "4x2" in drive else ""
+    return f"{name} {wheels}" if name and wheels else ""
+
+
+def hd_body_from_code(code: Any) -> str:
+    """Même carrosserie, lue dans le code de la facture : DJ7/D28 = 4x4, 91 = boîte courte, 92 = longue, 81 = Mega."""
+    code = str(code or "").upper().strip()
+    wheels = {"DJ7": "4WD", "D28": "4WD", "DJ2": "2WD", "D23": "2WD"}.get(code[:3], "")
+    name = {"91": "Crew Cab SWB", "92": "Crew Cab LWB", "81": "Mega Cab", "62": "Reg Cab"}.get(code[4:], "")
+    return f"{name} {wheels}" if name and wheels and len(code) == 6 else ""
+
+
+def _program_row(v: Dict[str, Any], base: Dict[str, Any], program: Dict[str, Any], lease_rates: Dict[str, Any],
+                 residuals: Dict[str, Any], km_adj: Any, rules: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+    """Résultat d'un véhicule pour une ligne de programme."""
+    year = program.get("year")
+    rate = find_rate_entry(lease_rates.get(f"vehicles_{year}") or [], program.get("brand", ""),
+                           program.get("model", ""), program.get("trim") or "")
+    if not rate:
+        return {**base, "program": _program_name(program), "issue": "Pas de taux de location SCI"}
+    same_year = [r for r in residuals.get("vehicles") or [] if str(r.get("model_year")) == str(year)]
+    pool = residual_candidates(same_year, program.get("brand", ""), program.get("model", ""),
+                               program.get("trim") or "")
+    if not pool:
+        return {**base, "program": _program_name(program), "issue": "Pas de valeur résiduelle"}
+    # La ligne « 2500/3500 » couvre deux camions : le résiduel du 3500 n'est pas celui du 2500.
+    own = [r for r in pool if _low(r.get("model_name")).strip() == _low(v.get("model")).strip()]
+    if own and _low(program.get("model")).strip() == "2500/3500":
+        pool = own
+    for test in (lambda r: _low(r.get("trim")) == _low(v.get("trim")).strip(),
+                 lambda r: _low(r.get("body_style")) == _low(v.get("residual_body") or v.get("body_style"))):
+        narrowed = [r for r in pool if test(r)]
+        if narrowed and (v.get("trim") or v.get("body_style") or v.get("residual_body")):
+            pool = narrowed
+    residual = find_residual_vehicle(pool, program.get("brand", ""), program.get("model", ""),
+                                     program.get("trim") or "",
+                                     v.get("residual_body") or v.get("body_style") or "") or pool[0]
+    offers = program_offers(program, v)
+    extra = manual_rebates(with_default_rules(rules), v)
+    dealer = site_rebate(v)
+    plan = dealer_rebate_plan(dealer[0]["amount"], rate) if dealer else None
+    bonuses = offers["all"] + extra
+    program_bonus = _num(program.get("bonus_cash"))
+    if program_bonus:
+        bonuses.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
+    after = sum(o["amount"] for o in bonuses if o["after_tax"])
+    before = sum(o["amount"] for o in bonuses if not o["after_tax"])
+    ctx = {"price": base["price"], "rate": rate, "residual": residual, "km_adj": km_adj,
+           "dealer": {"Std": plan["amount"] if plan and plan["mode"] == "auto" else 0, "Alt": 0},
+           "alt_cash": lease_cash_for(rate, "alternative"), "std_cash": lease_cash_for(rate, "standard"),
+           "lux_applies": not is_luxury_tax_exempt(v.get("model"), v.get("trim"), program.get("model"),
+                                                   program.get("trim"))}
+    best = _best(ctx, after, before)
+    if not best:
+        return {**base, "program": _program_name(program), "issue": "Aucun terme offert en location"}
+    other = _best(ctx, after, before, "Std" if best["option"] == "Alt" else "Alt")
+    # Sans les bonis ni la subvention ; le rabais de la concession reste.
+    without = _best(ctx, 0, 0) if bonuses else None
+    loyalty = offers["loyalty"]
+    with_loyalty = _best(ctx, after + sum(o["amount"] for o in loyalty if o["after_tax"]),
+                         before + sum(o["amount"] for o in loyalty if not o["after_tax"])) if loyalty else None
+    # Sans rabais de la concession : seulement avec et sans les rabais sous condition du PDF pour ce produit.
+    options = plan["options"] if plan else [("", None, False)] if loyalty else []
+    possibilities = [
+        {"id": oid, "offers": [offer_key(o) for o in picked], **_result(
+            {**ctx, "dealer": {"Std": 0, "Alt": 0, **({name: plan["amount"]} if counted else {})}},
+            bonuses + picked, dealer, name)}
+        for oid, name, counted in options for picked in _subsets(loyalty)]
+    return {**base, "program": _program_name(program), "rate_line": rate.get("model") or "",
+            "residual_line": " ".join(str(residual.get(k) or "") for k in ("model_name", "trim", "body_style")).strip(),
+            **_result(ctx, bonuses, dealer),
+            "other_option": other and {"option": "Standard" if other["option"] == "Std" else "Alternatif",
+                                       "weekly": other["weekly"], "rate": other["rate"], "term": other["term"],
+                                       "km": other["km"]},
+            "weekly_without_bonus": without["weekly"] if without else None,
+            "loyalty": [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
+                         "condition": o["condition"], "key": offer_key(o)} for o in loyalty],
+            "dealer_rebate": plan and {"amount": plan["amount"], "mode": plan["mode"]},
+            "possibilities": possibilities,
+            "weekly_with_loyalty": with_loyalty["weekly"] if with_loyalty else None}
+
+
 def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_rates: Dict[str, Any],
           residuals: Dict[str, Any], rules: Iterable[Dict[str, Any]], *, shared_owner: str = "",
           now: Optional[datetime] = None) -> Dict[str, Any]:
@@ -301,74 +392,22 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
         if base["price"] <= 0:                  # jamais « 0,00 $ / semaine » (capture de Daniel, 21 déc. 2026)
             rows.append({**base, "issue": "Prix du véhicule manquant : aucun paiement calculé"})
             continue
-        program = by_id.get((v.get("program_match") or {}).get("program_id"))
-        if not program:
+        match = v.get("program_match") or {}
+        found = [by_id[i] for i in [match.get("program_id")] if i in by_id] or [
+            by_id[i] for i in match.get("candidate_ids") or [] if i in by_id]
+        if not found:
             rows.append({**base, "issue": "Aucun programme de location trouvé pour ce véhicule"})
             continue
-        program = _trx_program(v, program, programs)
-        year = program.get("year")
-        rate = find_rate_entry(lease_rates.get(f"vehicles_{year}") or [], program.get("brand", ""),
-                               program.get("model", ""), program.get("trim") or "")
-        if not rate:
-            rows.append({**base, "program": _program_name(program), "issue": "Pas de taux de location SCI"})
+        found.sort(key=lambda p: len(str(p.get("trim") or "")))
+        results = [_program_row(v, base, _trx_program(v, p, programs), lease_rates, residuals, km_adj, rules)
+                   for p in found]
+        # Plusieurs lignes possibles (Compass North, avec ou sans Altitude) : sans importance si le
+        # calcul est le même partout ; sinon rien n'est choisi et les lignes sont nommées.
+        if any(_same_result(r) != _same_result(results[0]) for r in results[1:]):
+            rows.append({**base, "issue": "Plusieurs programmes possibles, à préciser : "
+                         + " ou ".join(_program_name(p) for p in found[:3])})
             continue
-        same_year = [r for r in residuals.get("vehicles") or [] if str(r.get("model_year")) == str(year)]
-        pool = residual_candidates(same_year, program.get("brand", ""), program.get("model", ""),
-                                   program.get("trim") or "")
-        if not pool:
-            rows.append({**base, "program": _program_name(program), "issue": "Pas de valeur résiduelle"})
-            continue
-        for test in (lambda r: _low(r.get("trim")) == _low(v.get("trim")).strip(),
-                     lambda r: _low(r.get("body_style")) == _low(v.get("body_style"))):
-            narrowed = [r for r in pool if test(r)]
-            if narrowed and (v.get("trim") or v.get("body_style")):
-                pool = narrowed
-        residual = find_residual_vehicle(pool, program.get("brand", ""), program.get("model", ""),
-                                         program.get("trim") or "", v.get("body_style") or "") or pool[0]
-        offers = program_offers(program, v)
-        extra = manual_rebates(with_default_rules(rules), v)
-        dealer = site_rebate(v)
-        plan = dealer_rebate_plan(dealer[0]["amount"], rate) if dealer else None
-        bonuses = offers["all"] + extra
-        program_bonus = _num(program.get("bonus_cash"))
-        if program_bonus:
-            bonuses.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
-        after = sum(o["amount"] for o in bonuses if o["after_tax"])
-        before = sum(o["amount"] for o in bonuses if not o["after_tax"])
-        ctx = {"price": base["price"], "rate": rate, "residual": residual, "km_adj": km_adj,
-               "dealer": {"Std": plan["amount"] if plan and plan["mode"] == "auto" else 0, "Alt": 0},
-               "alt_cash": lease_cash_for(rate, "alternative"), "std_cash": lease_cash_for(rate, "standard"),
-               "lux_applies": not is_luxury_tax_exempt(v.get("model"), v.get("trim"), program.get("model"),
-                                                       program.get("trim"))}
-        best = _best(ctx, after, before)
-        if not best:
-            rows.append({**base, "program": _program_name(program), "issue": "Aucun terme offert en location"})
-            continue
-        other = _best(ctx, after, before, "Std" if best["option"] == "Alt" else "Alt")
-        # Sans les bonis ni la subvention ; le rabais de la concession reste.
-        without = _best(ctx, 0, 0) if bonuses else None
-        loyalty = offers["loyalty"]
-        with_loyalty = _best(ctx, after + sum(o["amount"] for o in loyalty if o["after_tax"]),
-                             before + sum(o["amount"] for o in loyalty if not o["after_tax"])) if loyalty else None
-        # Sans rabais de la concession : seulement avec et sans les rabais sous condition du PDF pour ce produit.
-        options = plan["options"] if plan else [("", None, False)] if loyalty else []
-        possibilities = [
-            {"id": oid, "offers": [offer_key(o) for o in picked], **_result(
-                {**ctx, "dealer": {"Std": 0, "Alt": 0, **({name: plan["amount"]} if counted else {})}},
-                bonuses + picked, dealer, name)}
-            for oid, name, counted in options for picked in _subsets(loyalty)]
-        rows.append({**base, "program": _program_name(program), "rate_line": rate.get("model") or "",
-                     "residual_line": " ".join(str(residual.get(k) or "") for k in ("model_name", "trim", "body_style")).strip(),
-                     **_result(ctx, bonuses, dealer),
-                     "other_option": other and {"option": "Standard" if other["option"] == "Std" else "Alternatif",
-                                                "weekly": other["weekly"], "rate": other["rate"], "term": other["term"],
-                                                "km": other["km"]},
-                     "weekly_without_bonus": without["weekly"] if without else None,
-                     "loyalty": [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
-                                  "condition": o["condition"], "key": offer_key(o)} for o in loyalty],
-                     "dealer_rebate": plan and {"amount": plan["amount"], "mode": plan["mode"]},
-                     "possibilities": possibilities,
-                     "weekly_with_loyalty": with_loyalty["weekly"] if with_loyalty else None})
+        rows.append(results[0])
     rows.sort(key=lambda r: (r.get("weekly") is None, r.get("weekly") or 0, r["stock"]))
     return {"rows": rows, "skipped": skipped, "count": len(rows)}
 
