@@ -277,6 +277,7 @@ def _vehicle_for_matching(vehicle: Dict[str, Any], options: List[Dict[str, Any]]
         code=code,
         options=[c for c in codes if c and c != code],
         option_text=" ; ".join(str(o.get("description") or "") for o in options),
+        vin=vehicle.get("vin") or "",
     )
 
 

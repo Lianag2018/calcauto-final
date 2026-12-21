@@ -296,3 +296,60 @@ def test_vin_list_certificate_is_conditional_and_all_customers_is_not():
     assert loans.is_loyalty({"name": "Targeted Inventory Clear-Out Cash", "eligible_customers": "All", "vin_list": True})
     assert loans.is_loyalty({"name": "Ram & Jeep Loyalty Bonus Cash", "eligible_customers": ""})
     assert not loans.is_loyalty({"name": "Holiday Bonus Cash", "eligible_customers": "All", "vin_list": False})
+
+
+# === Ram HD et lignes équivalentes : plus de « Aucun programme » (21 déc. 2026) ===
+
+HD = [{"id": k, "brand": "Ram", "model": "2500/3500", "trim": f"{n} Models (excl Chassis Cab Models)", "year": 2026}
+      for k, n in (("gas", "Gas"), ("dsl", "Diesel"))]
+
+
+@pytest.mark.parametrize("letter,expected", [("L", "dsl"), ("J", "gas"), ("X", None)])
+def test_heavy_ram_engine_is_read_in_the_vin_never_guessed(letter, expected):
+    from services.program_matching import describe_vehicle, match_program
+    car = describe_vehicle(brand="Ram", model="3500", trim="Big Horn", year=2026, body_style="Pickup",
+                           vin="3C63RRH" + letter + "0TG000000")
+    assert (match_program(car, HD)["program"] or {}).get("id") == expected
+
+
+def test_engine_in_the_vin_is_only_for_heavy_ram():
+    from services.program_matching import heavy_ram_engine
+    vin = "3C63RRHL0TG000000"
+    assert heavy_ram_engine(vin, "3500") and not heavy_ram_engine(vin, "1500")
+    assert not heavy_ram_engine(vin, "ProMaster Cargo Van 2500") and not heavy_ram_engine("3C63RRHL", "3500")
+
+
+def test_3500_uses_its_own_residual_and_its_cab():
+    lines = [("2500", "Crew Cab LWB 4WD", 36), ("3500", "Crew Cab SWB 4WD", 35), ("3500", "Crew Cab LWB 4WD", 37)]
+    residuals = {"vehicles": [{"brand": "Ram", "model_year": 2026, "model_name": m, "trim": "Big Horn", "body_style": b,
+                               "residual_percentages": {"60": n}} for m, b, n in lines]}
+    rates = {"vehicles_2026": [{"brand": "Ram", "model": "Ram 2500/3500 Diesel Models (excl Chassis Cab Models)",
+                                "lease_cash": 11000, "standard_rates": {"60": 8.99}, "alternative_rates": None}]}
+    body = loans.hd_residual_body("Long Crew Cab", "4WD/4-Wheel Drive/4x4")
+    assert body == "Crew Cab LWB 4WD" and loans.hd_residual_body("Mega", "4x2") == "Mega Cab 2WD"
+    assert loans.hd_residual_body("Crew Cab", "4x4") == "" and loans.hd_residual_body(None, None) == ""
+    car = vehicle("H1", ("Ram", "3500", "Big Horn"), "dsl", 110568, body_style="Pickup", residual_body=body)
+    row = loans.build([car], HD, rates, residuals, ())["rows"][0]
+    assert row["residual_line"] == "3500 Big Horn Crew Cab LWB 4WD" and row["weekly"] > 0
+
+
+def _compass(altitude_cash):
+    names = ("North", "North w/ Altitude Package (ADZ)")
+    programs = [{"id": n, "brand": "Jeep", "model": "Compass", "trim": n, "year": 2026} for n in names]
+    rates = {"vehicles_2026": [{"brand": "Jeep", "model": f"Compass {n}", "lease_cash": c, "standard_rates": {"60": 8.99},
+                                "alternative_rates": None} for n, c in zip(names, (6000, altitude_cash))]}
+    residuals = {"vehicles": [{"brand": "Jeep", "model_year": 2026, "model_name": "Compass", "trim": "North",
+                               "body_style": "4D Utility 4WD", "residual_percentages": {"60": 30}}]}
+    car = vehicle("C1", ("Jeep", "Compass", "North"), None, 48408)
+    car["program_match"]["candidate_ids"] = list(reversed(names))
+    return loans.build([car], programs, rates, residuals, ())["rows"][0]
+
+
+def test_two_equivalent_lines_are_not_a_missing_program():
+    row = _compass(6000)
+    assert row["weekly"] > 0 and row["program"] == "Jeep Compass North 2026"
+
+
+def test_two_different_lines_are_named_never_chosen():
+    row = _compass(7500)
+    assert "weekly" not in row and row["issue"].startswith("Plusieurs programmes possibles") and "Altitude" in row["issue"]

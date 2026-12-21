@@ -187,14 +187,27 @@ def condition_signature(trim: Optional[str]) -> Tuple:
 
 # ───────────────────────── véhicule ─────────────────────────
 
+def heavy_ram_engine(vin: Optional[str], model: Optional[str]) -> str:
+    """Moteur d'un Ram 2500 à 5500, lu au 8e caractère du NIV : L = Cummins diesel 6,7 L, J = essence 6,4 L.
+
+    21 déc. 2026 : le programme sépare diesel et essence et la fiche du site ne le dit pas ; tous les
+    Ram HD restaient sans programme. Autre caractère : inconnu, jamais deviné."""
+    vin = (vin or '').upper().strip()
+    if len(vin) != 17 or not re.search(r'\b[2345]500\b', model or '') or 'promaster' in (model or '').lower():
+        return ''
+    return {'L': '6.7L Cummins Diesel', 'J': '6.4L V8 HEMI Gas'}.get(vin[7], '')
+
+
 def describe_vehicle(brand: str = '', model: str = '', trim: str = '', year: Any = None,
                      body_style: str = '', code: str = '',
                      options: Optional[Iterable[str]] = None,
-                     description: str = '', option_text: str = '') -> Dict[str, Any]:
+                     description: str = '', option_text: str = '', vin: str = '') -> Dict[str, Any]:
     """`options` : codes d'option de la facture (forfait CPOS compris) ;
     `option_text` : leurs descriptions, pour reconnaître un moteur diesel."""
     model_clean = re.sub(r'^\s*(ram|jeep|dodge|chrysler|fiat)\s+', '', model or '',
                          flags=re.IGNORECASE).strip()
+    if (brand or '').strip().lower() == 'ram':
+        option_text = f"{option_text or ''} {heavy_ram_engine(vin, model_clean)}".strip()
     option_set = {str(o).upper().strip() for o in (options or []) if str(o).strip()}
     text = ' '.join([model_clean, trim or '', body_style or '', description or ''])
     return {
