@@ -201,16 +201,29 @@ def test_every_amount_of_the_chosen_loan_is_listed():
 
 def test_dealer_rebate_from_the_site_lowers_the_lease_before_tax():
     # Règle de Daniel, 21 déc. 2026 : le rabais mis par la concession sur son site compte dans la location.
-    base = build([vehicle("46174", ("Ram", "1500", "Express"), "tx", 72140)])["46174"]
-    row = build([vehicle("46174", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession=4552.99)])["46174"]
+    base = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000)])["X"]        # taux standard seulement
+    row = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000, rabais_concession=4552.99)])["X"]
     assert {"label": "Rabais de la concession (site)", "amount": 4552.99, "manual": False} in row["rebates"]
     d = row["details"]
-    assert d["rebates_before_tax"] == 4552.99 and d["price"] == 72140
+    assert d["rebates_before_tax"] == 4552.99 and d["price"] == 90000
     assert d["cap_cost"] == round(base["details"]["cap_cost"] - 4552.99, 2)
     assert d["residual_value"] == base["details"]["residual_value"]        # le résiduel reste sur le plein prix
-    assert row["weekly"] == round(loans.weekly_payment(72140, 72140, 0, 3.99, 60, 42, 12000, 2000, 4552.99, True)[0], 2)
     assert row["weekly"] < base["weekly"]
-    assert row["weekly"] < row["weekly_without_bonus"] < base["weekly_without_bonus"]  # « sans les bonis » le garde
+
+
+def test_dealer_rebate_never_goes_with_the_reduced_rate():
+    # Règle de Daniel, 21 déc. 2026 : avec le rabais de la concession, pas d'accès au taux réduit.
+    car = ("Ram", "1500", "Express")
+    base = build([vehicle("X", car, "tx", 72140)])["X"]
+    small = build([vehicle("X", car, "tx", 72140, rabais_concession=1000)])["X"]
+    assert small["option"] == "Alternatif" and small["weekly"] == base["weekly"]   # taux réduit, sans le rabais
+    assert small["details"]["rebates_before_tax"] == 0
+    assert not any("concession" in r["label"] for r in small["rebates"])
+    assert small["other_option"]["weekly"] < base["other_option"]["weekly"]        # standard, avec le rabais
+    big = build([vehicle("X", car, "tx", 72140, rabais_concession=20000)])["X"]
+    assert big["option"] == "Standard" and big["rate"] == 8.99
+    assert big["details"]["rebates_before_tax"] == 20000 and big["details"]["weekly"] == big["weekly"]
+    assert big["other_option"]["option"] == "Alternatif" and big["other_option"]["weekly"] == base["weekly"]
 
 
 def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
