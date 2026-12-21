@@ -30,6 +30,7 @@ import html2canvas from 'html2canvas';
 import { AnimatedSplashScreen } from '../../components/AnimatedSplashScreen';
 import { GaugeMark } from '../../components/GaugeMark';
 import { noProgramsText } from '../../utils/programBrands';
+import { siteDealerRebate } from '../../utils/dealerRebate';
 import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossiers, pairDesired, fetchListingUrl, usedQuoteSms, smsHref, windowStickerUrl, smsLinks, dossierFeeForMode, applyDealerFees, feeAfterDealer, RDPRM_FEE, otherFees, DOSSIER_FEE, WINDSHIELD_FEE } from '../../utils/etvDossier';
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
@@ -1039,6 +1040,7 @@ export default function HomeScreen() {
       setSelectedInventory(vehicle);
       setManualVin('');
       setVehiclePrice(String(vehicle.asking_price || vehicle.msrp || ''));
+      setLeaseRabaisConcess(siteDealerRebate(vehicle));
       return;
     }
     const program = programs.find(p => matchesInventoryToProgram(vehicle, p));
@@ -1054,6 +1056,7 @@ export default function HomeScreen() {
     setSelectedInventory(vehicle);
     setManualVin('');
     setVehiclePrice(String(newVehicleBasePrice(vehicle) || ''));
+    setLeaseRabaisConcess(siteDealerRebate(vehicle));
   };
 
   // ----- Dossier d'évaluation eTradeValue -----
@@ -1121,6 +1124,7 @@ export default function HomeScreen() {
         setSelectedInventory(vehicle);
         setManualVin('');
         setVehiclePrice(String(vehicle.asking_price || vehicle.msrp || ''));
+        setLeaseRabaisConcess(siteDealerRebate(vehicle));
       } else {
         const program = programs.find(p => matchesInventoryToProgram(vehicle, p));
         setVehicleMode('neuf');
@@ -1130,6 +1134,7 @@ export default function HomeScreen() {
           setSelectedInventory(vehicle);
           setManualVin('');
           setVehiclePrice(String(newVehicleBasePrice(vehicle) || ''));
+          setLeaseRabaisConcess(siteDealerRebate(vehicle));
         } else {
           note += fr ? ` Aucun programme trouvé pour le #${wanted.stock} : choisissez-le dans la liste.` : ` No program found for #${wanted.stock}: pick it from the list.`;
         }
@@ -1193,7 +1198,7 @@ export default function HomeScreen() {
     setFraisDossier(current => dossierFeeForMode(current, mode));
     setSelectedProgram(null);
     setSelectedInventory(null);
-    setVehiclePrice('');
+    setVehiclePrice(''); setLeaseRabaisConcess('');
     setCheckedOffers({});
     setResidualPick({});
     setResults(null);
@@ -2598,6 +2603,7 @@ export default function HomeScreen() {
                       setSelectedInventory(vehicle);
                       setManualVin('');
                       setVehiclePrice(String(vehicle.asking_price || vehicle.msrp || ''));
+                      setLeaseRabaisConcess(siteDealerRebate(vehicle));
                     }}
                   >
                     <Text style={styles.inventoryStock}>#{vehicle.stock_no}</Text>
@@ -3093,6 +3099,7 @@ export default function HomeScreen() {
                           setManualVin('');  // Clear manual VIN when selecting from inventory
                           // Un véhicule neuf part du PDSF : les rabais du programme s'appliquent ensuite.
                           setVehiclePrice(String(newVehicleBasePrice(vehicle) || ''));
+                          setLeaseRabaisConcess(siteDealerRebate(vehicle));
                         }}
                       >
                         <Text style={styles.inventoryStock}>{stockLabel(vehicle, lang)}</Text>
@@ -3193,7 +3200,7 @@ export default function HomeScreen() {
                     <Text style={styles.selectedInventoryVin}>VIN: {selectedInventory.vin}</Text>
                   )}
                   </View>
-                  <TouchableOpacity onPress={() => { setSelectedInventory(null); setVehiclePrice(''); setAutoFinancing(null); }}>
+                  <TouchableOpacity onPress={() => { setSelectedInventory(null); setVehiclePrice(''); setLeaseRabaisConcess(''); setAutoFinancing(null); }}>
                     <Ionicons name="close-circle" size={22} color="#FF6B6B" />
                   </TouchableOpacity>
                 </View>

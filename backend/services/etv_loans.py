@@ -9,8 +9,8 @@ Actions :
 - `rules` : enregistre les rabais ajoutés par l'admin (ex. subvention gouvernementale) ;
 - `tick` : appelé régulièrement ; recalcule chaque concession dont le calcul est dû.
 
-Le calcul est dû 1 jour après le dépôt des PDF de promo (programmes ou guide SCI) et le 17 du
-mois (services/loans.due_reason). Rien n'est envoyé à personne ; seuls `loans_snapshots` et
+Le calcul est dû chaque jour (prix et rabais du site), 1 jour après le dépôt des PDF de promo
+(programmes ou guide SCI) et le 17 du mois (services/loans.due_reason). Rien n'est envoyé à personne ; seuls `loans_snapshots` et
 `loans_settings` sont écrits.
 """
 import asyncio

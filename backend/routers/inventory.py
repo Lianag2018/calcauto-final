@@ -122,8 +122,11 @@ async def _on_site_only(vehicles: List[Dict[str, Any]], user: Optional[Dict[str,
 
 def _dedupe_by_stock(vehicles: List[Dict[str, Any]], user_id: str) -> List[Dict[str, Any]]:
     """Un même numéro de stock peut exister en version partagée et en version
-    personnelle (facture numérisée) : la version personnelle, plus complète, gagne."""
+    personnelle (facture numérisée) : la version personnelle, plus complète, gagne.
+    Le rabais de la concession lu sur le site la suit : elle seule ne le connaît pas."""
     by_stock: Dict[str, Dict[str, Any]] = {}
+    rebates = {v.get("stock_no"): v["rabais_concession"] for v in vehicles
+               if v.get("owner_id") == SHARED_OWNER and v.get("rabais_concession")}
     for vehicle in vehicles:
         stock = vehicle.get("stock_no") or ""
         if not stock:
@@ -131,6 +134,9 @@ def _dedupe_by_stock(vehicles: List[Dict[str, Any]], user_id: str) -> List[Dict[
         kept = by_stock.get(stock)
         if kept is None or (kept.get("owner_id") == SHARED_OWNER and vehicle.get("owner_id") == user_id):
             by_stock[stock] = vehicle
+    for stock, amount in rebates.items():
+        if stock in by_stock:
+            by_stock[stock]["rabais_concession"] = amount
     return list(by_stock.values())
 
 
