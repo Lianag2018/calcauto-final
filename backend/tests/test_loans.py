@@ -199,58 +199,52 @@ def test_every_amount_of_the_chosen_loan_is_listed():
     assert d["monthly"] > d["biweekly"] > d["weekly"] > 0
 
 
-def built(car, program, price, rebate, **choice):
-    choices = {"X": {"stock": "X", **choice}} if choice else None
-    v = vehicle("X", car, program, price, rabais_concession=rebate)
-    return loans.build([v], PROGRAMS, RATES, RESIDUALS, (), choices=choices)["rows"][0]
+def built(car, program, price, rebate):
+    return build([vehicle("X", car, program, price, rabais_concession=rebate)])["X"]
 
 
 def test_dealer_rebate_is_automatic_when_only_the_standard_rate_exists():
     # Daniel, 21 déc. 2026 : un seul programme (ex. Wrangler 2 portes, Compass Sport, Cherokee Base) = automatique.
     car = ("Ram", "1500", "TRX")
     base, row = built(car, "trx", 90000, 0), built(car, "trx", 90000, 4552.99)
-    assert row["dealer_rebate"]["mode"] == "auto" and base["dealer_rebate"] is None
+    assert row["dealer_rebate"] == {"amount": 4552.99, "mode": "auto"} and base["dealer_rebate"] is None
     assert {"label": "Rabais de la concession (site)", "amount": 4552.99, "manual": False} in row["rebates"]
     d = row["details"]
     assert d["rebates_before_tax"] == 4552.99 and d["price"] == 90000
     assert d["cap_cost"] == round(base["details"]["cap_cost"] - 4552.99, 2)
     assert d["residual_value"] == base["details"]["residual_value"]        # le résiduel reste sur le plein prix
     assert row["weekly"] < base["weekly"]
+    assert [(p["id"], p["weekly"]) for p in row["possibilities"]] == [("std+", row["weekly"])]
 
 
-def test_dealer_rebate_asks_first_when_a_reduced_rate_exists():
+def test_every_possibility_is_ready_when_a_reduced_rate_exists():
     car = ("Ram", "1500", "Express")
     base, row = built(car, "tx", 72140, 0), built(car, "tx", 72140, 4552.99)
-    assert row["dealer_rebate"] == {"amount": 4552.99, "mode": "ask", "plans": ["standard", "alternative"],
-                                    "answered": False, "standard": False, "alternative": False}
-    assert {**row, "dealer_rebate": None} == base                          # rien n'est compté sans réponse
-    fiat = built(("Fiat", "500e", "POP"), "fiat", 44000, 1000)             # taux réduit seulement : on demande aussi
-    assert fiat["dealer_rebate"]["mode"] == "ask" and fiat["dealer_rebate"]["plans"][-1] == "alternative"
+    assert base["possibilities"] == [] and row["dealer_rebate"]["mode"] == "ask"
+    assert row["weekly"] == base["weekly"]                                  # sans choix, le rabais n'est pas compté
+    ready = {p["id"]: p for p in row["possibilities"]}
+    assert set(ready) == {"std+", "alt", "alt+", ""} and ready[""]["weekly"] == base["weekly"]
+    assert ready["alt"]["weekly"] == base["weekly"] and ready["alt"]["details"]["rebates_before_tax"] == 0
+    assert ready["alt+"]["weekly"] < ready["alt"]["weekly"] and ready["alt+"]["rate"] == ready["alt"]["rate"]
+    assert ready["std+"]["option"] == "Standard" and ready["std+"]["weekly"] < base["other_option"]["weekly"]
+    for p in ready.values():
+        assert p["details"]["weekly"] == p["weekly"]
+        assert any("concession" in r["label"] for r in p["rebates"]) == p["id"].endswith("+")
 
 
-def test_dealer_rebate_follows_the_ticked_plans_only():
-    car = ("Ram", "1500", "Express")
-    base = built(car, "tx", 72140, 0)
-    std = built(car, "tx", 72140, 1000, amount=1000, standard=True, alternative=False)
-    assert std["option"] == "Alternatif" and std["weekly"] == base["weekly"]          # taux réduit, sans le rabais
-    assert std["other_option"]["weekly"] < base["other_option"]["weekly"]
-    assert not any("concession" in r["label"] for r in std["rebates"])
-    alt = built(car, "tx", 72140, 1000, amount=1000, standard=False, alternative=True)
-    assert alt["weekly"] < base["weekly"] and alt["details"]["rebates_before_tax"] == 1000
-    none = built(car, "tx", 72140, 1000, amount=1000, standard=False, alternative=False)
-    assert none["weekly"] == base["weekly"] and none["dealer_rebate"]["answered"]
-    moved = built(car, "tx", 72140, 1500, amount=1000, standard=True, alternative=True)
-    assert not moved["dealer_rebate"]["answered"] and moved["weekly"] == base["weekly"]  # montant changé : on redemande
+def test_loyalty_is_ready_with_and_without_never_by_default():
+    row = built(("Ram", "1500", "RHO"), "rho", 90000, 1000)
+    key = row["loyalty"][0]["key"]
+    ready = {(p["id"], tuple(p["offers"])): p["weekly"] for p in row["possibilities"]}
+    assert len(ready) == 8
+    for oid in ("std+", "alt", "alt+", ""):
+        assert ready[(oid, (key,))] < ready[(oid, ())]
+    assert row["weekly"] == ready[("alt", ())] and not any("Loyalty" in r["label"] for r in row["rebates"])
 
 
-def test_loyalty_counts_only_once_ticked():
-    car = ("Ram", "1500", "RHO")
-    base = built(car, "rho", 90000, 0)
-    offer = base["loyalty"][0]
-    assert offer["checked"] is False
-    row = built(car, "rho", 90000, 0, offers=[offer["key"]])
-    assert row["loyalty"][0]["checked"] and row["weekly"] == base["weekly_with_loyalty"]
-    assert row["weekly_with_loyalty"] is None and any(r["amount"] == 1500 for r in row["rebates"])
+def test_vehicle_without_a_price_shows_no_payment():
+    row = built(("Ram", "1500", "Express"), "tx", 0, 0)
+    assert "Prix" in row["issue"] and "weekly" not in row
 
 
 def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
@@ -261,13 +255,13 @@ def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
 
 def test_choice_is_cleaned_and_forgotten_next_month():
     from services import etv_loans
-    ok = etv_loans.clean_choice({"stock": "46119", "amount": "6202.99", "standard": True, "offers": ["a|b|1"], "x": 1})
-    assert ok == {"stock": "46119", "amount": 6202.99, "offers": ["a|b|1"], "standard": True, "alternative": False}
-    assert "standard" not in etv_loans.clean_choice({"stock": "1", "offers": []})   # fidélité seule : pas une réponse
-    for bad in (None, {}, {"stock": "$x"}, {"stock": "1", "amount": "abc"}, {"stock": "1", "amount": -1}):
+    ok = etv_loans.clean_choice({"stock": "46119", "amount": "6202.99", "option": "std+", "x": 1})
+    assert ok == {"stock": "46119", "amount": 6202.99, "option": "std+"}
+    for bad in (None, {}, {"stock": "$x", "option": "alt"}, {"stock": "1", "amount": "abc", "option": "alt"},
+                {"stock": "1", "amount": 5, "option": "autre"}, {"stock": "1", "amount": 5}):
         assert etv_loans.clean_choice(bad) is None
     settings = {"choices": [{**ok, "period": "2026-12"}]}
-    assert etv_loans.choices_for(settings, 12, 2026)["46119"]["standard"] is True
+    assert etv_loans.choices_for(settings, 12, 2026)["46119"]["option"] == "std+"
     assert etv_loans.choices_for(settings, 1, 2027) == {}
 
 

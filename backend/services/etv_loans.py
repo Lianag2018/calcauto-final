@@ -6,8 +6,8 @@ eTradeValue a déjà vérifié que la personne est admin de cette concession.
 Actions :
 - `get` : le dernier calcul gardé pour la concession (et lance le recalcul s'il est dû) ;
 - `refresh` : recalcule maintenant (« Recalculer maintenant ») ;
-- `choice` : garde les cases cochées sur la fiche d'un véhicule (plans où le rabais de la concession
-  compte, rabais sous condition), puis recalcule ; oubliées au changement de mois de programme ;
+- `choice` : garde la possibilité cochée sur la fiche d'un véhicule (déjà calculée, rien à recalculer) ;
+  oubliée au changement de mois de programme ou si le rabais change. La fidélité n'est jamais gardée ;
 - `rules` : enregistre les rabais ajoutés par l'admin (ex. subvention gouvernementale) ;
 - `tick` : appelé régulièrement ; recalcule chaque concession dont le calcul est dû.
 
@@ -97,11 +97,9 @@ def clean_choice(choice: Any) -> Optional[Dict[str, Any]]:
         return None
     if not 0 <= amount <= 100000:
         return None
-    offers = choice.get("offers") if isinstance(choice.get("offers"), list) else []
-    out = {"stock": str(choice["stock"]), "amount": amount, "offers": [str(o)[:160] for o in offers[:20]]}
-    if isinstance(choice.get("standard"), bool) or isinstance(choice.get("alternative"), bool):
-        out.update(standard=choice.get("standard") is True, alternative=choice.get("alternative") is True)
-    return out
+    if choice.get("option") not in ("", "std+", "alt", "alt+"):
+        return None
+    return {"stock": str(choice["stock"]), "amount": amount, "option": choice["option"]}
 
 
 def choices_for(settings: Dict[str, Any], month: Any, year: Any) -> Dict[str, Dict[str, Any]]:
@@ -149,8 +147,7 @@ async def compute(db, dealer: str, reason: str) -> Dict[str, Any]:
     programs = await _latest_programs()
     period = programs[0] if programs else {}
     result = loans.build(vehicles, programs, await get_sci_lease_rates(), await get_sci_residuals(),
-                         settings.get("rules") or [], shared_owner=SHARED_OWNER,
-                         choices=choices_for(settings, period.get("program_month"), period.get("program_year")))
+                         settings.get("rules") or [], shared_owner=SHARED_OWNER)
     snapshot = {"_id": dealer, "computed_at": datetime.utcnow(), "reason": reason,
                 "program_month": period.get("program_month"), "program_year": period.get("program_year"),
                 **result}
@@ -209,7 +206,7 @@ async def handle(db, req: Dict[str, Any]) -> Dict[str, Any]:
                                        upsert=True)
     snapshot = await db.loans_snapshots.find_one({"_id": dealer})
     started = False
-    reasons = {"refresh": "Demande de l'admin", "rules": "Rabais ajoutés modifiés", "choice": "Rabais cochés"}
+    reasons = {"refresh": "Demande de l'admin", "rules": "Rabais ajoutés modifiés"}
     if req["action"] in reasons:
         started = start(db, dealer, reasons[req["action"]])
     else:
@@ -219,6 +216,8 @@ async def handle(db, req: Dict[str, Any]) -> Dict[str, Any]:
     settings = await db.loans_settings.find_one({"_id": dealer}) or {}
     task = _running.get(dealer)
     return {"success": True, "dealer": dealer, "running": bool(task and not task.done()), "started": started,
+            "choices": {k: {"amount": c["amount"], "option": c["option"]} for k, c in choices_for(
+                settings, (snapshot or {}).get("program_month"), (snapshot or {}).get("program_year")).items()},
             "rules": settings.get("rules") or [], "last_deposit": _iso(await last_deposit(db)),
             **_public(snapshot)}
 
