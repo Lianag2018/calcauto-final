@@ -242,6 +242,13 @@ def test_loyalty_is_ready_with_and_without_never_by_default():
     assert row["weekly"] == ready[("alt", ())] and not any("Loyalty" in r["label"] for r in row["rebates"])
 
 
+def test_loyalty_can_be_ticked_without_a_dealer_rebate_when_the_pdf_offers_it():
+    row = built(("Ram", "1500", "RHO"), "rho", 90000, 0)
+    assert [(p["id"], len(p["offers"])) for p in row["possibilities"]] == [("", 0), ("", 1)]
+    assert [p["weekly"] for p in row["possibilities"]] == [row["weekly"], row["weekly_with_loyalty"]]
+    assert built(("Ram", "1500", "TRX"), "trx", 90000, 0)["possibilities"] == []     # rien au PDF pour ce produit
+
+
 def test_vehicle_without_a_price_shows_no_payment():
     row = built(("Ram", "1500", "Express"), "tx", 0, 0)
     assert "Prix" in row["issue"] and "weekly" not in row

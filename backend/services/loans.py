@@ -348,11 +348,13 @@ def build(vehicles: List[Dict[str, Any]], programs: List[Dict[str, Any]], lease_
         loyalty = offers["loyalty"]
         with_loyalty = _best(ctx, after + sum(o["amount"] for o in loyalty if o["after_tax"]),
                              before + sum(o["amount"] for o in loyalty if not o["after_tax"])) if loyalty else None
-        possibilities = [] if not plan else [
+        # Sans rabais de la concession : seulement avec et sans les rabais sous condition du PDF pour ce produit.
+        options = plan["options"] if plan else [("", None, False)] if loyalty else []
+        possibilities = [
             {"id": oid, "offers": [offer_key(o) for o in picked], **_result(
-                {**ctx, "dealer": {"Std": 0, "Alt": 0, name: plan["amount"] if counted else 0}},
+                {**ctx, "dealer": {"Std": 0, "Alt": 0, **({name: plan["amount"]} if counted else {})}},
                 bonuses + picked, dealer, name)}
-            for oid, name, counted in plan["options"] for picked in _subsets(loyalty)]
+            for oid, name, counted in options for picked in _subsets(loyalty)]
         rows.append({**base, "program": _program_name(program), "rate_line": rate.get("model") or "",
                      "residual_line": " ".join(str(residual.get(k) or "") for k in ("model_name", "trim", "body_style")).strip(),
                      **_result(ctx, bonuses, dealer),

@@ -590,7 +590,8 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   **Page Loans** (`loans.dealer_rebate_plan`) : taux standard seulement au programme = compté d'office ; dès qu'un taux
   réduit existe, `possibilities` porte chaque possibilité déjà calculée (`std+`, `alt`, `alt+`, avec et sans la fidélité)
   et l'admin coche la bonne ; sans choix, le rabais n'est pas compté. Le choix est gardé dans `loans_settings.choices`
-  (action `choice`) par stock et par mois de programme, et tombe si le montant change. La fidélité n'est pas gardée.
+  (action `choice`) par stock et par mois de programme, et tombe si le montant change. La fidélité n'est pas gardée ; elle
+  se coche pour chaque produit où le PDF l'offre, même sans rabais de la concession.
   Un véhicule sans prix n'affiche aucun paiement.
   **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
 - **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
