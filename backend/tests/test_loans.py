@@ -202,7 +202,7 @@ def test_every_amount_of_the_chosen_loan_is_listed():
 def test_dealer_rebate_from_the_site_lowers_the_lease_before_tax():
     # Règle de Daniel, 21 déc. 2026 : le rabais mis par la concession sur son site compte dans la location.
     base = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000)])["X"]        # taux standard seulement
-    row = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000, rabais_concession=4552.99)])["X"]
+    row = build([vehicle("X", ("Ram", "1500", "TRX"), "trx", 90000, rabais_concession_approuve=True, rabais_concession=4552.99)])["X"]
     assert {"label": "Rabais de la concession (site)", "amount": 4552.99, "manual": False} in row["rebates"]
     d = row["details"]
     assert d["rebates_before_tax"] == 4552.99 and d["price"] == 90000
@@ -215,12 +215,12 @@ def test_dealer_rebate_never_goes_with_the_reduced_rate():
     # Règle de Daniel, 21 déc. 2026 : avec le rabais de la concession, pas d'accès au taux réduit.
     car = ("Ram", "1500", "Express")
     base = build([vehicle("X", car, "tx", 72140)])["X"]
-    small = build([vehicle("X", car, "tx", 72140, rabais_concession=1000)])["X"]
+    small = build([vehicle("X", car, "tx", 72140, rabais_concession_approuve=True, rabais_concession=1000)])["X"]
     assert small["option"] == "Alternatif" and small["weekly"] == base["weekly"]   # taux réduit, sans le rabais
     assert small["details"]["rebates_before_tax"] == 0
     assert not any("concession" in r["label"] for r in small["rebates"])
     assert small["other_option"]["weekly"] < base["other_option"]["weekly"]        # standard, avec le rabais
-    big = build([vehicle("X", car, "tx", 72140, rabais_concession=20000)])["X"]
+    big = build([vehicle("X", car, "tx", 72140, rabais_concession_approuve=True, rabais_concession=20000)])["X"]
     assert big["option"] == "Standard" and big["rate"] == 8.99
     assert big["details"]["rebates_before_tax"] == 20000 and big["details"]["weekly"] == big["weekly"]
     assert big["other_option"]["option"] == "Alternatif" and big["other_option"]["weekly"] == base["weekly"]
@@ -229,7 +229,14 @@ def test_dealer_rebate_never_goes_with_the_reduced_rate():
 def test_no_dealer_rebate_or_an_absurd_one_changes_nothing():
     base = build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140)])["X"]
     for amount in (0, None, "", -500, 72140, 90000):
-        assert build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession=amount)])["X"] == base
+        assert build([vehicle("X", ("Ram", "1500", "Express"), "tx", 72140, rabais_concession_approuve=True, rabais_concession=amount)])["X"] == base
+
+
+def test_dealer_rebate_waits_for_daniels_approval():
+    car = ("Ram", "1500", "TRX")
+    base = build([vehicle("X", car, "trx", 90000)])["X"]
+    for ok in ({}, {"rabais_concession_approuve": False}, {"rabais_concession_approuve": "oui"}):
+        assert build([vehicle("X", car, "trx", 90000, rabais_concession=4552.99, **ok)])["X"] == base
 
 
 def test_recomputed_every_day_for_site_rebates():

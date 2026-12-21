@@ -131,6 +131,10 @@ def manual_rebates(rules: Iterable[Dict[str, Any]], vehicle: Dict[str, Any]) -> 
 def site_rebate(vehicle: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Rabais additionnel de la concession affiché sur son site (jamais plus que le prix)."""
     amount = _num(vehicle.get("rabais_concession"))
+    # Règle de Daniel (21 déc. 2026) : jamais sur la page Loans sans son accord. Rien ne pose encore
+    # `rabais_concession_approuve` : tant que la façon d'approuver n'est pas décidée, aucun n'est compté.
+    if vehicle.get("rabais_concession_approuve") is not True:
+        return []
     if amount <= 0 or amount >= max(_num(vehicle.get("calc_price")), _num(vehicle.get("pdsf"))):
         return []
     return [{"code": "", "label": "Rabais de la concession (site)", "amount": round(amount, 2), "after_tax": False}]

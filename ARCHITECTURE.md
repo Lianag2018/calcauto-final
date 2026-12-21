@@ -587,6 +587,8 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   rabais du fabricant exclus) est appliqué avant taxes, en plus du lease cash : `loans.site_rebate`. Le résiduel
   reste sur le plein prix. Dans le calculateur, choisir un véhicule neuf remplit la case « Rabais concess. »
   (financement et location, modifiable) : `frontend/utils/dealerRebate.ts`. Vide ou 0 = rien ne change.
+  **Jamais sur la page Loans sans l'accord de Daniel** : ignoré tant que `rabais_concession_approuve` n'est pas vrai
+  (rien ne le pose encore, façon d'approuver à décider). Le calculateur garde sa case modifiable.
   **Jamais avec le taux réduit (alternatif)** en location : taux standard avec le rabais, ou taux réduit sans le rabais ;
   Loans garde le plus bas des deux (`loans._best`), le calculateur montre les deux (`rebateForRate`).
 - **Subvention d'office** (18 déc. 2026) : `loans.DEFAULT_RULES` ajoute la subvention gouvernementale de 7 000 $ (après taxes) aux Fiat 500e, comme la feuille de décembre ; une « subvention » enregistrée dans les rabais ajoutés pour la même marque et le même modèle la remplace ou la désactive (jamais comptée deux fois).
