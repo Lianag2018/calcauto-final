@@ -355,7 +355,7 @@ La chaine de connexion est stockee dans la variable `MONGO_URL` du fichier `.env
 | `submissions` | Soumissions clients (CRM) | `id`, `owner_id`, `client_name`, `client_phone`, `vehicle_*`, `payment_*`, `status` |
 | `contacts` | Contacts importes | `id`, `owner_id`, `name`, `phone`, `email` |
 | `inventory` | Vehicules en stock | `id`, `owner_id`, `stock_no`, `vin`, `brand`, `model`, `msrp`, `status` |
-| `dealerconnect_vehicles` | Liste complete de DealerConnect : en stock, en route, en construction (remplacee en entier a chaque releve) | `owner_id`, `vin`, `year`, `model_code`, `status`, `stage`, `paint`, `interior`, `paint_name`, `interior_name`, `package` |
+| `dealerconnect_vehicles` | Liste complete de DealerConnect : en stock, en route, en construction (remplacee en entier a chaque releve) | `owner_id`, `vin`, `year`, `model_code`, `status`, `stage`, `paint`, `interior`, `paint_name`, `interior_name`, `package`, `ordered_for` (client inscrit, « Commandé pour ») |
 | `vehicle_options` | Options/equipements | `stock_no`, `product_code`, `description`, `amount` |
 | `window_stickers` | Window Stickers caches | `vin`, `data`, `images` |
 | `parsing_metrics` | Metriques de scan OCR | `owner_id`, `vin`, `score`, `status`, `duration_sec` |
@@ -596,6 +596,10 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
 - **Écran d'import : bonis visibles** (21 déc. 2026) : `auto_detect_pages` rend aussi `other_sections` (bonis, fidélité, règles,
   lues à chaque import) ; l'aperçu résume les bonis trouvés (`frontend/utils/importBonuses.ts`, FR/EN) avant la sauvegarde.
+- **Commandé pour** (22 déc. 2026) : la liste DealerConnect peut porter `ordered_for`, le nom du client inscrit sur le
+  véhicule. Il est gardé dans `dealerconnect_vehicles`, recopié sur la fiche (`dealerconnect_inventory.cards` et `attach`) et
+  affiché « Commandé pour : … / Ordered for: … » (`utils/vehicleCard.orderedForLabel`). Il ne retire jamais le véhicule de
+  l'inventaire ni de Loans : la vente tombe souvent (règle de Daniel du 18 déc., redite le 22). Visible du personnel connecté seulement.
 - **Programme manquant** (21 déc. 2026) : le code de la facture DealerConnect (`invoice_code`) passe avant celui du site ; le moteur des Ram 2500 à 5500 est lu au 8e caractère du NIV (L diesel, J essence :
   `program_matching.heavy_ram_engine`), ce qui départage les lignes Gas et Diesel. Plusieurs lignes possibles au même résultat
   (Compass North, avec ou sans Altitude) = calcul montré ; résultats différents = lignes nommées, rien de choisi. Ram 2500/3500 :

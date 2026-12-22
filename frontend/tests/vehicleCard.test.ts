@@ -86,3 +86,16 @@ describe('recherche directe par stock', () => {
     expect(searchInventory(many, '48').length).toBe(8);
   });
 });
+
+import { orderedForLabel } from '../utils/vehicleCard';
+
+describe('orderedForLabel (22 déc.)', () => {
+  it('affiche le client inscrit dans DealerConnect, en français et en anglais', () => {
+    expect(orderedForLabel({ ordered_for: ' Tremblay ' }, 'fr')).toBe('Commandé pour : Tremblay');
+    expect(orderedForLabel({ ordered_for: 'Tremblay' }, 'en')).toBe('Ordered for: Tremblay');
+  });
+  it('ne montre rien sans nom', () => {
+    expect(orderedForLabel({}, 'fr')).toBe('');
+    expect(orderedForLabel({ ordered_for: '   ' }, 'en')).toBe('');
+  });
+});

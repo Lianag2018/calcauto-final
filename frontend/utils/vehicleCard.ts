@@ -12,6 +12,7 @@ export type CardVehicle = {
   interior_name?: string | null;
   dc_stage?: string | null;
   dc_status?: string | null;
+  ordered_for?: string | null;
 };
 
 export type StageTone = 'stock' | 'transit' | 'build' | 'unknown';
@@ -63,6 +64,16 @@ export function stageLabel(vehicle: CardVehicle, lang: Lang = 'fr'): { text: str
     text += lang === 'fr' ? ' · pas encore sur le site' : ' · not on the website yet';
   }
   return { text, tone: known.tone };
+}
+
+/**
+ * « Commandé pour : Tremblay » quand DealerConnect inscrit un client sur le véhicule.
+ * Le véhicule reste disponible (la vente tombe souvent) : ce n'est qu'une indication.
+ */
+export function orderedForLabel(vehicle: CardVehicle, lang: Lang = 'fr'): string {
+  const name = String(vehicle.ordered_for || '').trim();
+  if (!name) return '';
+  return lang === 'fr' ? `Commandé pour : ${name}` : `Ordered for: ${name}`;
 }
 
 const clean = (text: unknown) => String(text ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');

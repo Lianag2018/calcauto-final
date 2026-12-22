@@ -283,3 +283,28 @@ def test_des_que_le_site_affiche_le_vehicule_sa_fiche_prend_le_numero_de_stock(m
     assert [v["stock_no"] for v in after] == ["47043", "47045"]
     assert after[1]["dc_stage"] == dc.EN_STOCK and after[1]["color"] == "PR6 X9"
     assert not after[1].get("stock_pending")
+
+
+# ---------- « Commandé pour » (22 déc.) ----------
+
+def test_le_nom_du_client_est_garde_sans_retirer_le_vehicule():
+    rows = plan([entry(1, ordered_for="  Tremblay   <b>Jean</b> "), entry(2)])["vehicles"]
+    assert rows[0]["ordered_for"] == "Tremblay bJean/b"  # texte nettoyé, jamais de balise
+    assert rows[1]["ordered_for"] == ""
+    cards = dc.cards(rows, [], SHARED_OWNER, REFERENCE)
+    # Un nom de client ne fait pas disparaître la fiche : la vente tombe souvent.
+    assert [c["status"] for c in cards] == ["disponible", "disponible"]
+    assert cards[0]["ordered_for"] == "Tremblay bJean/b" and cards[1]["ordered_for"] == ""
+
+
+def test_la_fiche_du_site_recoit_le_nom_et_le_perd_quand_dealerconnect_l_enleve():
+    site = [{"stock_no": "47038", "vin": vin(1), "color": "PR6 X9"}]
+    dc.attach(site, {r["vin"]: r for r in plan([entry(1, ordered_for="Gagnon")])["vehicles"]})
+    assert site[0]["ordered_for"] == "Gagnon"
+    dc.attach(site, {r["vin"]: r for r in plan([entry(1)])["vehicles"]})
+    assert site[0]["ordered_for"] == ""
+
+
+def test_un_nom_trop_long_est_coupe():
+    rows = plan([entry(1, ordered_for="X" * 200)])["vehicles"]
+    assert len(rows[0]["ordered_for"]) == 60

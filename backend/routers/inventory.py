@@ -654,8 +654,9 @@ async def replace_dealerconnect_list(payload: dict = Body(...), dry_run: bool = 
     """Reçoit la liste complète de DealerConnect (en stock, en route, en construction).
 
     Chaque entrée : {vin (17), year, model_code, status, description, package, paint, interior,
-    paint_name, interior_name, pdsf}. Tout ou rien : la moindre entrée douteuse fait refuser
-    la liste, et une liste de moins de 20 véhicules est tenue pour une lecture ratée. Acceptée,
+    paint_name, interior_name, pdsf, ordered_for}. ordered_for = nom du client inscrit dans
+    DealerConnect, affiché « Commandé pour » ; il ne retire jamais le véhicule. Tout ou rien :
+    la moindre entrée douteuse fait refuser la liste, et une liste de moins de 20 véhicules est tenue pour une lecture ratée. Acceptée,
     elle remplace la précédente : un véhicule qui n'y est plus disparaît.
     """
     from routers.sci import _require_veille

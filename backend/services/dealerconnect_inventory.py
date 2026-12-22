@@ -103,6 +103,9 @@ def plan_list(entries: Any, valid_vin: Callable[[str], bool], is_code: Callable[
             "paint_name": _text(entry.get("paint_name"), 60),
             "interior_name": _text(entry.get("interior_name"), 60),
             "pdsf": _number(entry.get("pdsf")),
+            # Nom du client inscrit dans DealerConnect (« Commandé pour »). Il n'enlève jamais le
+            # véhicule de l'inventaire : la vente tombe souvent (règle de Daniel, 18 et 22 déc.).
+            "ordered_for": _text(entry.get("ordered_for"), 60),
         })
     return {"vehicles": vehicles, "refused": refused}
 
@@ -133,6 +136,8 @@ def attach(vehicles: List[Dict[str, Any]], rows_by_vin: Dict[str, Dict[str, Any]
             continue
         vehicle["dc_status"] = row.get("status") or ""
         vehicle["dc_stage"] = row.get("stage") or INCONNU
+        # Toujours recopié : un nom retiré de DealerConnect disparaît aussi de la fiche.
+        vehicle["ordered_for"] = row.get("ordered_for") or ""
         for field in ("paint_name", "interior_name"):
             if row.get(field):
                 vehicle[field] = row[field]
@@ -168,6 +173,7 @@ def cards(rows: Iterable[Dict[str, Any]], known_vins: Iterable[str], owner_id: s
             "package": row.get("package") or "", "description": row.get("description") or "",
             "dc_status": row.get("status") or "", "dc_stage": row.get("stage") or INCONNU,
             "pdsf": row.get("pdsf") or 0, "msrp": 0, "asking_price": 0, "km": 0,
+            "ordered_for": row.get("ordered_for") or "",
             **_identity(row, reference),
         })
     return out
