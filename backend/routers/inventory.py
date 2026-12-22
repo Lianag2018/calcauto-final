@@ -702,11 +702,10 @@ async def _stock_number_editor(authorization: Optional[str]) -> Dict[str, Any]:
     return user
 
 
-@router.get("/inventory/shared/stock-numbers")
-async def list_stock_numbers(authorization: Optional[str] = Header(None)):
+async def stock_number_rows(user: Dict[str, Any]) -> Dict[str, Any]:
     """Véhicules que DealerConnect liste mais que le site n'affiche pas encore : à chacun son
-    numéro de stock à taper (ou déjà tapé, pour le corriger). En stock d'abord."""
-    user = await _stock_number_editor(authorization)
+    numéro de stock à taper (ou déjà tapé, pour le corriger). En stock d'abord. Partagé par
+    l'Inventaire de CalcAuto et celui d'eTradeValue (même liste, même base)."""
     vehicles = await inventory_for(user, type="neuf")
     order = {"en_stock": 0, "en_route": 1, "en_construction": 2, "commande": 3}
     rows = [{"vin": v.get("vin"), "stock_no": v.get("stock_no") if v.get("stock_assigned") else "",
@@ -719,13 +718,11 @@ async def list_stock_numbers(authorization: Optional[str] = Header(None)):
     return {"vehicles": rows, "to_fill": sum(1 for r in rows if not r["assigned"] and r["stage"] == "en_stock")}
 
 
-@router.put("/inventory/shared/stock-numbers")
-async def set_stock_number(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+async def assign_stock_number(user: Dict[str, Any], vin: Any, raw_stock: Any, by: str) -> Dict[str, Any]:
     """Donne (ou retire, avec un numéro vide) le numéro de stock d'un NIV DealerConnect.
     Refusé si le numéro est déjà porté par un autre véhicule."""
-    user = await _stock_number_editor(authorization)
-    vin = str(payload.get("vin") or "").strip().upper()
-    raw = str(payload.get("stock_no") or "").strip()
+    vin = str(vin or "").strip().upper()
+    raw = str(raw_stock or "").strip()
     if not raw:
         await db.stock_numbers.delete_many({"owner_id": SHARED_OWNER, "vin": vin})
         return {"ok": True, "vin": vin, "stock_no": ""}
@@ -745,8 +742,19 @@ async def set_stock_number(payload: dict = Body(...), authorization: Optional[st
     await db.stock_numbers.update_one(
         {"owner_id": SHARED_OWNER, "vin": vin},
         {"$set": {"owner_id": SHARED_OWNER, "vin": vin, "stock_no": stock,
-                  "set_by": user.get("email") or user["id"], "set_at": datetime.utcnow()}}, upsert=True)
+                  "set_by": by, "set_at": datetime.utcnow()}}, upsert=True)
     return {"ok": True, "vin": vin, "stock_no": stock}
+
+
+@router.get("/inventory/shared/stock-numbers")
+async def list_stock_numbers(authorization: Optional[str] = Header(None)):
+    return await stock_number_rows(await _stock_number_editor(authorization))
+
+
+@router.put("/inventory/shared/stock-numbers")
+async def set_stock_number(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = await _stock_number_editor(authorization)
+    return await assign_stock_number(user, payload.get("vin"), payload.get("stock_no"), user.get("email") or user["id"])
 
 
 @router.get("/inventory/facture/{vin}")

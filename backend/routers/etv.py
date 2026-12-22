@@ -18,7 +18,7 @@ from services.etv_link import (ETV_PROFILE_KEYS, LinkError, desired_request, acc
                                is_etv_only_account, is_import_owner, link_refusal, listing_request, pairing,
                                safe_listing_url, same_browser, trade_summary, verify_ticket)
 
-from services import etv_client, etv_crm, etv_loans, etv_sync, etv_team, etv_transfer
+from services import etv_client, etv_crm, etv_loans, etv_stock_numbers, etv_sync, etv_team, etv_transfer
 
 router = APIRouter()
 
@@ -403,6 +403,25 @@ async def team_crm(request: Request, x_calcauto_timestamp: str = Header(default=
         return await etv_team.team_crm(db, dealer, ADMIN_EMAIL)
     except LinkError as err:
         raise _http_error(err) from None
+
+
+@router.post("/etv/stock-numbers")
+async def stock_numbers_from_etv(request: Request, x_calcauto_timestamp: str = Header(default=""),
+                            x_calcauto_signature: str = Header(default="")):
+    """Numéros de stock à donner, depuis l'Inventaire d'eTradeValue : même liste et même base que
+    l'Inventaire de CalcAuto (22 déc. 2026)."""
+    raw = await request.body()
+    if len(raw) > 2048:
+        raise HTTPException(status_code=413, detail="Demande trop lourde.")
+    try:
+        req = etv_stock_numbers.verify(raw, x_calcauto_timestamp, x_calcauto_signature)
+    except LinkError as err:
+        raise _http_error(err) from None
+    from routers.inventory import assign_stock_number, stock_number_rows
+    user = etv_stock_numbers.user_for(req)
+    if req["action"] == "list":
+        return await stock_number_rows(user)
+    return await assign_stock_number(user, req["vin"], req["stock_no"], f"etv:{req['username']}")
 
 
 @router.post("/etv/loans")
