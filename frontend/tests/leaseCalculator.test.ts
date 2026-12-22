@@ -1,7 +1,7 @@
 /**
  * Rabais de location : avant taxes (Lease Cash) et après taxes (Bonus Cash).
  */
-import { computeLeasePayment, computeNetCapCost, findRateEntry, leaseCashFor, LeaseInputs } from '../utils/leaseCalculator';
+import { computeLeasePayment, computeNetCapCost, findRateEntry, leaseCashFor, leaseCashLabel, standardRateCashLabel, LeaseInputs } from '../utils/leaseCalculator';
 
 const base: LeaseInputs = {
   price: 50000, pdsf: 52000, leaseCash: 0, rate: 5.99, term: 48, residualPct: 50,
@@ -249,5 +249,33 @@ describe('Véhicule d\'occasion : taux entré par le conseiller', () => {
   test('paiement mensuel', () => {
     expect(calculateMonthlyPayment(20000, 7.5, 24)).toBeCloseTo(899.99, 1);
     expect(calculateMonthlyPayment(20000, 0, 40)).toBe(500);
+  });
+});
+
+// Daniel, 22 déc. 2026 : « les bons noms et numéros de programme, pas des noms universels ».
+describe('nom et numéro de programme du Lease Cash', () => {
+  const named = {
+    lease_cash: 5000, lease_cash_program: { code: '262QLB', name: 'Lease Cash' },
+    standard_rate_lease_cash: 3000, standard_rate_lease_cash_program: { code: '261QLB', name: 'SCI Standard Rate Lease Cash' },
+    alt_lease_cash: 8000, alt_lease_cash_program: { code: '26AQLB', name: 'Alternative Lease Cash' },
+  };
+
+  it('porte le numéro lu dans le PDF, pour chaque rabais compté', () => {
+    expect(leaseCashLabel(named, 'standard')).toBe('Lease Cash — 262QLB + SCI Standard Rate Lease Cash — 261QLB');
+    expect(leaseCashLabel(named, 'standard', false)).toBe('Lease Cash — 262QLB');
+    expect(leaseCashLabel(named, 'alternative')).toBe('Alternative Lease Cash — 26AQLB');
+    expect(standardRateCashLabel(named)).toBe('SCI Standard Rate Lease Cash — 261QLB');
+  });
+
+  it('suit le PDF du mois : un autre numéro s\'affiche tel quel', () => {
+    expect(leaseCashLabel({ lease_cash: 2500, lease_cash_program: { code: '272QLC', name: 'Lease Cash' } }, 'standard')).toBe('Lease Cash — 272QLC');
+  });
+
+  it('un ancien dépôt sans numéro garde le nom seul, jamais un numéro inventé', () => {
+    const old = { lease_cash: 2500, standard_rate_lease_cash: 3000, alt_lease_cash: 8000 };
+    expect(leaseCashLabel(old, 'standard')).toBe('Lease Cash + SCI Standard Rate Lease Cash');
+    expect(leaseCashLabel(old, 'alternative')).toBe('Lease Cash');
+    expect(standardRateCashLabel(old)).toBe('SCI Standard Rate Lease Cash');
+    expect(leaseCashLabel(null, 'standard')).toBe('Lease Cash');
   });
 });
