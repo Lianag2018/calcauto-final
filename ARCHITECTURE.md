@@ -356,6 +356,7 @@ La chaine de connexion est stockee dans la variable `MONGO_URL` du fichier `.env
 | `contacts` | Contacts importes | `id`, `owner_id`, `name`, `phone`, `email` |
 | `inventory` | Vehicules en stock | `id`, `owner_id`, `stock_no`, `vin`, `brand`, `model`, `msrp`, `status` |
 | `dealerconnect_vehicles` | Liste complete de DealerConnect : en stock, en route, en construction (remplacee en entier a chaque releve) | `owner_id`, `vin`, `year`, `model_code`, `status`, `stage`, `paint`, `interior`, `paint_name`, `interior_name`, `package`, `ordered_for` (client inscrit, « Commandé pour ») |
+| `stock_numbers` | Numéro de stock tapé à la main pour un NIV DealerConnect que le site n'affiche pas encore (22 déc. 2026) | `owner_id` (SHARED_OWNER), `vin`, `stock_no`, `set_by`, `set_at` |
 | `vehicle_options` | Options/equipements | `stock_no`, `product_code`, `description`, `amount` |
 | `window_stickers` | Window Stickers caches | `vin`, `data`, `images` |
 | `parsing_metrics` | Metriques de scan OCR | `owner_id`, `vin`, `score`, `status`, `duration_sec` |
@@ -596,6 +597,13 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
 - **Écran d'import : bonis visibles** (21 déc. 2026) : `auto_detect_pages` rend aussi `other_sections` (bonis, fidélité, règles,
   lues à chaque import) ; l'aperçu résume les bonis trouvés (`frontend/utils/importBonuses.ts`, FR/EN) avant la sauvegarde.
+- **Numéros à donner** (22 déc. 2026) : un camion dans la cour que le site n'affiche pas encore n'a que la fiche
+  « DC-<8 derniers du NIV> ». Dans Inventaire, le bouton « Numéros à donner / Numbers to assign » (administrateur ou
+  directeur de la concession seulement) liste ces véhicules, en stock d'abord, et laisse taper le numéro de stock une fois
+  (`GET`/`PUT /api/inventory/shared/stock-numbers`, Mongo `stock_numbers`). `services/stock_numbers.py` nettoie le numéro
+  et refuse un numéro déjà porté par un autre véhicule ; `_add_dealerconnect` le pose sur la fiche (`stock_pending` faux,
+  `stock_assigned` vrai), donc l'inventaire, le calculateur et Loans le cherchent par ce numéro. Quand le site affiche le
+  véhicule, sa fiche remplace la fiche DealerConnect comme avant. Un numéro vide retire la saisie.
 - **Commandé pour** (22 déc. 2026) : la liste DealerConnect peut porter `ordered_for`, le nom du client inscrit sur le
   véhicule. Il est gardé dans `dealerconnect_vehicles`, recopié sur la fiche (`dealerconnect_inventory.cards` et `attach`) et
   affiché « Commandé pour : … / Ordered for: … » (`utils/vehicleCard.orderedForLabel`). Il ne retire jamais le véhicule de

@@ -17,7 +17,7 @@ from services.program_matching import describe_vehicle, match_program, is_model_
 from services.model_code_suggest import (
     trim_from_title, suggest_codes, trims_of_program, known_trims, is_known_code, infer_code)
 import httpx
-from services import invoice_costs
+from services import invoice_costs, stock_numbers
 from services.shared_inventory import SHARED_OWNER, calc_price, drop_stale_shared
 from services.etv_link import SHARED_INVENTORY_DEALER, can_edit_vehicle_identity, inventory_owners, sees_shared_inventory
 from services import etv_inventory
@@ -160,11 +160,19 @@ async def _add_dealerconnect(vehicles: List[Dict[str, Any]], user: Dict[str, Any
         {"owner_id": {"$in": [SHARED_OWNER, user["id"]]}, "vin": {"$nin": [None, ""]}}, {"_id": 0, "vin": 1})]
     known += [v.get("vin") for v in vehicles if v.get("vin")]  # fiches lues ailleurs que dans la base (lot 3)
     new_cards = dc.cards(rows, known, SHARED_OWNER, await _reference_codes())
+    # Numéro de stock tapé à la main pour un NIV que le site n'affiche pas encore (22 déc.).
+    stock_numbers.apply(new_cards, await _assigned_stock_numbers())
     if year:
         new_cards = [c for c in new_cards if c.get("year") == year]
     if brand:
         new_cards = [c for c in new_cards if brand.lower() in str(c.get("brand") or "").lower()]
     vehicles.extend(new_cards)
+
+
+async def _assigned_stock_numbers() -> Dict[str, str]:
+    """NIV -> numéro de stock tapé à la main (véhicules DealerConnect absents du site)."""
+    return {str(d.get("vin") or "").upper(): d["stock_no"]
+            async for d in db.stock_numbers.find({"owner_id": SHARED_OWNER}, {"_id": 0}) if d.get("stock_no")}
 
 
 async def _site_payload(user: Dict[str, Any]) -> Dict[str, Any]:
@@ -686,6 +694,60 @@ async def replace_dealerconnect_list(payload: dict = Body(...), dry_run: bool = 
         await db.dealerconnect_vehicles.insert_many(documents)
         result["written"] = True
     return result
+
+async def _stock_number_editor(authorization: Optional[str]) -> Dict[str, Any]:
+    user = await get_current_user(authorization)
+    if not sees_shared_inventory(user) or not can_edit_vehicle_identity(user, ADMIN_EMAIL):
+        raise HTTPException(status_code=403, detail="Réservé à un administrateur ou un directeur de la concession.")
+    return user
+
+
+@router.get("/inventory/shared/stock-numbers")
+async def list_stock_numbers(authorization: Optional[str] = Header(None)):
+    """Véhicules que DealerConnect liste mais que le site n'affiche pas encore : à chacun son
+    numéro de stock à taper (ou déjà tapé, pour le corriger). En stock d'abord."""
+    user = await _stock_number_editor(authorization)
+    vehicles = await inventory_for(user, type="neuf")
+    order = {"en_stock": 0, "en_route": 1, "en_construction": 2, "commande": 3}
+    rows = [{"vin": v.get("vin"), "stock_no": v.get("stock_no") if v.get("stock_assigned") else "",
+             "assigned": bool(v.get("stock_assigned")), "year": v.get("year"), "brand": v.get("brand") or "",
+             "model": v.get("model") or "", "trim": v.get("trim") or "", "model_code": v.get("model_code") or "",
+             "color": v.get("color") or "", "paint_name": v.get("paint_name") or "",
+             "stage": v.get("dc_stage") or "", "ordered_for": v.get("ordered_for") or ""}
+            for v in vehicles if v.get("source") == "dealerconnect" and v.get("vin")]
+    rows.sort(key=lambda r: (order.get(r["stage"], 9), r["assigned"], str(r["model"]), str(r["vin"])))
+    return {"vehicles": rows, "to_fill": sum(1 for r in rows if not r["assigned"] and r["stage"] == "en_stock")}
+
+
+@router.put("/inventory/shared/stock-numbers")
+async def set_stock_number(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Donne (ou retire, avec un numéro vide) le numéro de stock d'un NIV DealerConnect.
+    Refusé si le numéro est déjà porté par un autre véhicule."""
+    user = await _stock_number_editor(authorization)
+    vin = str(payload.get("vin") or "").strip().upper()
+    raw = str(payload.get("stock_no") or "").strip()
+    if not raw:
+        await db.stock_numbers.delete_many({"owner_id": SHARED_OWNER, "vin": vin})
+        return {"ok": True, "vin": vin, "stock_no": ""}
+    stock = stock_numbers.clean_stock(raw)
+    if not stock:
+        raise HTTPException(status_code=422, detail="Numéro de stock invalide (lettres et chiffres, 3 à 12 caractères).")
+    vehicles = await inventory_for(user, type="neuf")
+    pending = [v["vin"] for v in vehicles if v.get("source") == "dealerconnect" and v.get("vin")]
+    used = {str(v.get("stock_no") or "").upper(): str(v.get("vin") or "") for v in vehicles
+            if v.get("stock_no") and not v.get("stock_pending")}
+    async for d in db.inventory.find({"owner_id": {"$in": [SHARED_OWNER, user["id"]]}, "stock_no": stock},
+                                     {"_id": 0, "stock_no": 1, "vin": 1}):
+        used.setdefault(stock, str(d.get("vin") or "?"))
+    reason = stock_numbers.check(vin, stock, pending, used)
+    if reason:
+        raise HTTPException(status_code=409, detail=reason)
+    await db.stock_numbers.update_one(
+        {"owner_id": SHARED_OWNER, "vin": vin},
+        {"$set": {"owner_id": SHARED_OWNER, "vin": vin, "stock_no": stock,
+                  "set_by": user.get("email") or user["id"], "set_at": datetime.utcnow()}}, upsert=True)
+    return {"ok": True, "vin": vin, "stock_no": stock}
+
 
 @router.get("/inventory/facture/{vin}")
 async def invoice_pdf(vin: str, authorization: Optional[str] = Header(None)):

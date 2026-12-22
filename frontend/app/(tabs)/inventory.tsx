@@ -26,6 +26,9 @@ import * as Sharing from 'expo-sharing';
 
 import { API_URL } from '../../utils/api';
 import { startingProfit } from '../../utils/profit';
+import StockNumbersModal from '../../components/StockNumbersModal';
+import { loadLanguage, Language } from '../../utils/i18n';
+import { stockText } from '../../utils/stockNumbers';
 
 interface InventoryVehicle {
   id: string;
@@ -81,6 +84,10 @@ export default function InventoryScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  // Numéros de stock à donner aux véhicules DealerConnect absents du site (22 déc.)
+  const [showStockNumbers, setShowStockNumbers] = useState(false);
+  const [lang, setLang] = useState<Language>('fr');
+  useEffect(() => { loadLanguage().then(setLang); }, []);
   const [showScanModal, setShowScanModal] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scannedData, setScannedData] = useState<any>(null);
@@ -1045,6 +1052,16 @@ export default function InventoryScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Inventaire</Text>
         <View style={styles.headerButtons}>
+          {canEditIdentity && (
+            <TouchableOpacity
+              style={styles.stockNumbersButton}
+              onPress={() => setShowStockNumbers(true)}
+              testID="stock-numbers-button"
+            >
+              <Ionicons name="pricetag" size={16} color="#07090e" />
+              <Text style={styles.stockNumbersText}>{stockText(lang).button}</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity 
             style={styles.scanButton} 
             onPress={() => setShowScanModal(true)}
@@ -1129,6 +1146,13 @@ export default function InventoryScreen() {
             <Text style={styles.emptyText}>Aucun véhicule en inventaire</Text>
           </View>
         }
+      />
+
+      <StockNumbersModal
+        visible={showStockNumbers}
+        lang={lang}
+        getToken={getToken}
+        onClose={(changed) => { setShowStockNumbers(false); if (changed) fetchData(); }}
       />
 
       {/* Add Vehicle Modal */}
@@ -1853,6 +1877,8 @@ const styles = StyleSheet.create({
   headerButtons: { flexDirection: 'row', gap: 10 },
   title: { fontSize: 24, fontWeight: 'bold', color: '#f4f1ea' },
   scanButton: { backgroundColor: '#FFB347', width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  stockNumbersButton: { backgroundColor: '#e6c65a', height: 40, borderRadius: 20, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  stockNumbersText: { color: '#07090e', fontWeight: '700', fontSize: 13 },
   addButton: { backgroundColor: '#e6c65a', width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
   statsContainer: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#303744' },
   statCard: { alignItems: 'center' },

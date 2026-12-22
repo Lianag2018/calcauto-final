@@ -158,11 +158,16 @@ class _Collection:
     async def insert_many(self, documents):
         self.docs.extend(documents)
 
+    async def update_one(self, query, update, upsert=False):
+        self.docs = [d for d in self.docs if d.get("vin") != query.get("vin")]
+        self.docs.append(dict(update["$set"]))
+
 
 class _Db:
-    def __init__(self, dealerconnect=None, site=None):
+    def __init__(self, dealerconnect=None, site=None, numbers=None):
         self.dealerconnect_vehicles = _Collection(dealerconnect)
         self.inventory = _Collection(site)
+        self.stock_numbers = _Collection(numbers)
 
 
 @pytest.fixture
@@ -308,3 +313,97 @@ def test_la_fiche_du_site_recoit_le_nom_et_le_perd_quand_dealerconnect_l_enleve(
 def test_un_nom_trop_long_est_coupe():
     rows = plan([entry(1, ordered_for="X" * 200)])["vehicles"]
     assert len(rows[0]["ordered_for"]) == 60
+
+
+# ---------- numéro de stock tapé à la main (22 déc.) ----------
+
+from services import stock_numbers  # noqa: E402
+from fastapi import HTTPException as _HTTP  # noqa: E402
+
+
+@pytest.mark.parametrize("raw, expected", [("47038", "47038"), (" #47040 ", "47040"), ("ab-12", "AB-12"),
+                                           ("", None), ("12", None), ("DC-VG417099", None), ("47 038", "47038"),
+                                           ("4703<8", None)])
+def test_le_numero_tape_est_nettoye_ou_refuse(raw, expected):
+    assert stock_numbers.clean_stock(raw) == expected
+
+
+def test_un_numero_deja_pris_ou_un_niv_inconnu_est_refuse():
+    pending = [vin(1), vin(2)]
+    assert stock_numbers.check(vin(1), "47038", pending, {}) is None
+    assert "déjà pris" in stock_numbers.check(vin(2), "47038", pending, {"47038": vin(1)})
+    assert stock_numbers.check(vin(1), "47038", pending, {"47038": vin(1)}) is None  # le même, corrigé
+    assert "pas un véhicule DealerConnect" in stock_numbers.check(vin(9), "47099", pending, {})
+
+
+def test_la_fiche_dealerconnect_prend_le_numero_tape(monkeypatch):
+    rows = plan([entry(1), entry(2)])["vehicles"]
+    db = _Db(dealerconnect=[{**r, "owner_id": SHARED_OWNER} for r in rows],
+             numbers=[{"owner_id": SHARED_OWNER, "vin": vin(1), "stock_no": "47038"}])
+    monkeypatch.setattr(inventory, "db", db)
+    monkeypatch.setattr(inventory, "sees_shared_inventory", lambda _user: True)
+
+    async def reference():
+        return REFERENCE
+
+    monkeypatch.setattr(inventory, "_reference_codes", reference)
+    vehicles = []
+    asyncio.run(inventory._add_dealerconnect(vehicles, {"id": "u1"}, type=None, status=None, year=None, brand=None))
+    first, second = vehicles
+    assert first["stock_no"] == "47038" and first["stock_pending"] is False and first["stock_assigned"] is True
+    assert second["stock_no"] == f"DC-{vin(2)[-8:]}" and second["stock_pending"] is True
+
+
+def _route(monkeypatch, cards, role="directeur", numbers=None):
+    db = _Db(numbers=numbers)
+    monkeypatch.setattr(inventory, "db", db)
+
+    async def user(_auth):
+        return {"id": "u1", "email": "d@x", "etv_role": role, "dealer_slug": "kennebec"}
+
+    async def listing(_user, type=None, **_kw):
+        return [dict(c) for c in cards]
+
+    monkeypatch.setattr(inventory, "get_current_user", user)
+    monkeypatch.setattr(inventory, "inventory_for", listing)
+    monkeypatch.setattr(inventory, "sees_shared_inventory", lambda _u: True)
+    return db
+
+
+CARDS = [{"vin": vin(1), "stock_no": f"DC-{vin(1)[-8:]}", "stock_pending": True, "source": "dealerconnect",
+          "dc_stage": "en_stock", "model": "2500", "ordered_for": "LESSARD"},
+         {"vin": vin(2), "stock_no": "47038", "stock_pending": False, "stock_assigned": True,
+          "source": "dealerconnect", "dc_stage": "en_stock", "model": "2500"},
+         {"vin": vin(3), "stock_no": "47041", "source": "site"}]
+
+
+def test_la_liste_montre_les_niv_a_numeroter(monkeypatch):
+    _route(monkeypatch, CARDS)
+    out = asyncio.run(inventory.list_stock_numbers(authorization="t"))
+    assert [r["vin"] for r in out["vehicles"]] == [vin(1), vin(2)]
+    assert out["vehicles"][0]["stock_no"] == "" and out["vehicles"][1]["stock_no"] == "47038"
+    assert out["vehicles"][0]["ordered_for"] == "LESSARD" and out["to_fill"] == 1
+
+
+def test_un_vendeur_ne_peut_pas_donner_de_numero(monkeypatch):
+    _route(monkeypatch, CARDS, role="vendeur")
+    with pytest.raises(_HTTP) as refused:
+        asyncio.run(inventory.list_stock_numbers(authorization="t"))
+    assert refused.value.status_code == 403
+
+
+def test_le_numero_est_enregistre_puis_retire(monkeypatch):
+    db = _route(monkeypatch, CARDS)
+    out = asyncio.run(inventory.set_stock_number(payload={"vin": vin(1).lower(), "stock_no": "#47040"}, authorization="t"))
+    assert out == {"ok": True, "vin": vin(1), "stock_no": "47040"}
+    assert db.stock_numbers.docs[0]["stock_no"] == "47040"
+    asyncio.run(inventory.set_stock_number(payload={"vin": vin(1), "stock_no": ""}, authorization="t"))
+    assert db.stock_numbers.docs == []
+
+
+@pytest.mark.parametrize("stock, code", [("47041", 409), ("47038", 409), ("x", 422)])
+def test_un_numero_pris_ou_invalide_est_refuse(monkeypatch, stock, code):
+    _route(monkeypatch, CARDS)
+    with pytest.raises(_HTTP) as refused:
+        asyncio.run(inventory.set_stock_number(payload={"vin": vin(1), "stock_no": stock}, authorization="t"))
+    assert refused.value.status_code == code
