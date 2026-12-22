@@ -171,3 +171,18 @@ def test_assistant_d_import_trouve_les_sections(path):
     names = [s["name"] for s in found["sections"]]
     assert "Finance Prime Rate Landscapes" in names and "Lease Landscapes" in names
     assert all(re.fullmatch(r"\d+-\d+", s["pages"]) for s in found["sections"])
+
+
+@pytest.mark.parametrize("path", PDFS, ids=_month)
+def test_chaque_rabais_de_location_a_son_numero_de_programme(path):
+    """Daniel, 22 déc. 2026 : chaque mois, le bon rabais ET le bon numéro de programme."""
+    from services.pdfplumber_parser import LEASE_CASH_NAMES, parse_retail_programs, parse_sci_lease
+
+    with open(path, "rb") as handle:
+        content = handle.read()
+    lease = parse_sci_lease(content, 1, 1)
+    rows = [v for key in lease for v in lease[key]] + parse_retail_programs(content, 1, 1)
+    fields = list(LEASE_CASH_NAMES) + ["bonus_cash", "loyalty_bonus_cash"]
+    missing = [(v.get("model"), field) for v in rows for field in fields
+               if v.get(field) and not (v.get(f"{field}_program") or {}).get("code")]
+    assert missing == []

@@ -390,6 +390,17 @@ def test_rebates_carry_the_program_number_and_name_of_the_pdf():
     assert d["before_tax_lines"] == []
     assert sum(x["amount"] for x in d["after_tax_lines"]) == d["rebates_after_tax"]
     assert sum(x["amount"] for x in d["lease_cash_lines"]) == d["lease_cash"]
+    assert d["without_code"] == []
+
+
+def test_a_pdf_rebate_without_its_number_is_flagged_never_silent():
+    d = _named_build()["details"]
+    assert d["without_code"] == ["Lease cash", "Bonus Cash du programme"]
+    half = _named_build({"lease_cash_program": {"code": "262QLB", "name": "Lease Cash"}})["details"]
+    assert half["without_code"] == ["Bonus Cash du programme"]
+    # Un rabais ajouté par l'admin (subvention) n'a pas de numéro de programme : ce n'est pas un oubli.
+    fiat = build([vehicle("F1", ("Fiat", "500e", "BEV"), "fiat", 42000)])["F1"]["details"]
+    assert fiat["after_tax_lines"] and all("ubvention" not in x for x in fiat["without_code"])
 
 
 def test_bonus_name_can_come_from_the_lease_line_and_old_deposits_keep_the_general_name():

@@ -91,7 +91,7 @@ def program_offers(program: Dict[str, Any], vehicle: Dict[str, Any]) -> Dict[str
             continue
         item = {"code": str(offer.get("code") or ""), "label": str(offer.get("name") or "Rabais"), "amount": amount,
                 "after_tax": str(offer.get("tax") or "after").lower() != "before",
-                "condition": str(offer.get("eligible_customers") or offer.get("condition") or "")[:240]}
+                "condition": str(offer.get("eligible_customers") or offer.get("condition") or "")[:240], "pdf": True}
         out["loyalty" if is_loyalty(offer) else "all"].append(item)
     return out
 
@@ -247,6 +247,10 @@ def _result(ctx: Dict[str, Any], bonuses: List[Dict[str, Any]], dealer: List[Dic
         rebates.append({"label": program_label(rate.get("alt_lease_cash_program"), "Lease cash du taux alternatif"),
                         "amount": best["lease_cash"]})
     lease_lines = [dict(r) for r in rebates]
+    lease_programs = (("lease_cash_program", "standard_rate_lease_cash_program") if best["option"] == "Std"
+                      else ("alt_lease_cash_program",))
+    lease_coded = [bool((rate.get(k) or {}).get("code")) for k in lease_programs
+                   if _num(rate.get(k[:-len("_program")]))]
     counted = (dealer if ctx["dealer"][best["option"]] else []) + bonuses
     named = [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
               "manual": bool(o.get("manual")), "after_tax": bool(o["after_tax"])} for o in counted]
@@ -257,6 +261,9 @@ def _result(ctx: Dict[str, Any], bonuses: List[Dict[str, Any]], dealer: List[Dic
     details["lease_cash_lines"] = lease_lines
     details["before_tax_lines"] = [{"label": r["label"], "amount": r["amount"]} for r in named if not r["after_tax"]]
     details["after_tax_lines"] = [{"label": r["label"], "amount": r["amount"]} for r in named if r["after_tax"]]
+    # Rabais du PDF resté sans numéro de programme : jamais passé sous silence, la fiche le signale.
+    details["without_code"] = ([r["label"] for r, ok in zip(lease_lines, lease_coded) if not ok]
+                               + [o["label"] for o in counted if o.get("pdf") and not o["code"]])
     return {"weekly": best["weekly"], "option": "Alternatif" if best["option"] == "Alt" else "Standard",
             "rate": best["rate"], "term": best["term"], "km": best["km"], "residual_pct": best["residual_pct"],
             "luxury_tax": best["luxury_tax"], "rebates": rebates, "details": details,
@@ -350,7 +357,7 @@ def _program_row(v: Dict[str, Any], base: Dict[str, Any], program: Dict[str, Any
                       if isinstance(p, dict) and (p.get("code") or p.get("name"))), {})
         bonuses.append({"code": str(named.get("code") or "").strip(),
                         "label": str(named.get("name") or "").strip() or "Bonus Cash du programme",
-                        "amount": program_bonus, "after_tax": True})
+                        "amount": program_bonus, "after_tax": True, "pdf": True})
     after = sum(o["amount"] for o in bonuses if o["after_tax"])
     before = sum(o["amount"] for o in bonuses if not o["after_tax"])
     ctx = {"price": base["price"], "rate": rate, "residual": residual, "km_adj": km_adj,
