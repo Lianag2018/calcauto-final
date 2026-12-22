@@ -219,6 +219,14 @@ def _subsets(offers: List[Dict[str, Any]]) -> List[List[Dict[str, Any]]]:
     return out
 
 
+def program_label(program: Any, fallback: str) -> str:
+    """« 262QLB Lease Cash » : numéro et nom du programme lus dans le PDF ; `fallback` quand un ancien
+    dépôt ne les a pas retenus."""
+    program = program if isinstance(program, dict) else {}
+    code, name = str(program.get("code") or "").strip(), str(program.get("name") or "").strip()
+    return f"{code} {name}".strip() if code or name else fallback
+
+
 def _result(ctx: Dict[str, Any], bonuses: List[Dict[str, Any]], dealer: List[Dict[str, Any]],
             option: Optional[str] = None) -> Dict[str, Any]:
     """Meilleur paiement, ses rabais ligne par ligne et le détail complet du loan."""
@@ -230,19 +238,28 @@ def _result(ctx: Dict[str, Any], bonuses: List[Dict[str, Any]], dealer: List[Dic
     rate, rebates = ctx["rate"], []
     if best["option"] == "Std":
         if rate.get("lease_cash"):
-            rebates.append({"label": "Lease cash", "amount": _num(rate.get("lease_cash"))})
+            rebates.append({"label": program_label(rate.get("lease_cash_program"), "Lease cash"),
+                            "amount": _num(rate.get("lease_cash"))})
         if rate.get("standard_rate_lease_cash"):
-            rebates.append({"label": "Lease cash du taux standard", "amount": _num(rate.get("standard_rate_lease_cash"))})
+            rebates.append({"label": program_label(rate.get("standard_rate_lease_cash_program"), "Lease cash du taux standard"),
+                            "amount": _num(rate.get("standard_rate_lease_cash"))})
     elif best["lease_cash"]:
-        rebates.append({"label": "Lease cash du taux alternatif", "amount": best["lease_cash"]})
-    rebates += [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
-                 "manual": bool(o.get("manual"))}
-                for o in (dealer if ctx["dealer"][best["option"]] else []) + bonuses]
+        rebates.append({"label": program_label(rate.get("alt_lease_cash_program"), "Lease cash du taux alternatif"),
+                        "amount": best["lease_cash"]})
+    lease_lines = [dict(r) for r in rebates]
+    counted = (dealer if ctx["dealer"][best["option"]] else []) + bonuses
+    named = [{"label": (o["code"] + " " if o["code"] else "") + o["label"], "amount": o["amount"],
+              "manual": bool(o.get("manual")), "after_tax": bool(o["after_tax"])} for o in counted]
+    rebates += [{k: x for k, x in r.items() if k != "after_tax"} for r in named]
+    details = lease_breakdown(ctx["price"], best["lease_cash"], best["rate"], best["term"],
+                              best["residual_pct"], best["km"], after, best["before"], ctx["lux_applies"])
+    # Chaque montant du détail porte le nom et le numéro de son programme (Daniel, 22 déc. 2026).
+    details["lease_cash_lines"] = lease_lines
+    details["before_tax_lines"] = [{"label": r["label"], "amount": r["amount"]} for r in named if not r["after_tax"]]
+    details["after_tax_lines"] = [{"label": r["label"], "amount": r["amount"]} for r in named if r["after_tax"]]
     return {"weekly": best["weekly"], "option": "Alternatif" if best["option"] == "Alt" else "Standard",
             "rate": best["rate"], "term": best["term"], "km": best["km"], "residual_pct": best["residual_pct"],
-            "luxury_tax": best["luxury_tax"], "rebates": rebates,
-            "details": lease_breakdown(ctx["price"], best["lease_cash"], best["rate"], best["term"],
-                                       best["residual_pct"], best["km"], after, best["before"], ctx["lux_applies"]),
+            "luxury_tax": best["luxury_tax"], "rebates": rebates, "details": details,
             "rebates_total": round(sum(r["amount"] for r in rebates), 2)}
 
 
@@ -328,7 +345,12 @@ def _program_row(v: Dict[str, Any], base: Dict[str, Any], program: Dict[str, Any
     bonuses = offers["all"] + extra
     program_bonus = _num(program.get("bonus_cash"))
     if program_bonus:
-        bonuses.append({"code": "", "label": "Bonus Cash du programme", "amount": program_bonus, "after_tax": True})
+        # Nom et numéro du programme lus à l'import (« 2618… Holiday Bonus Cash »), sinon le nom général.
+        named = next((p for p in (program.get("bonus_cash_program"), rate.get("bonus_cash_program"))
+                      if isinstance(p, dict) and (p.get("code") or p.get("name"))), {})
+        bonuses.append({"code": str(named.get("code") or "").strip(),
+                        "label": str(named.get("name") or "").strip() or "Bonus Cash du programme",
+                        "amount": program_bonus, "after_tax": True})
     after = sum(o["amount"] for o in bonuses if o["after_tax"])
     before = sum(o["amount"] for o in bonuses if not o["after_tax"])
     ctx = {"price": base["price"], "rate": rate, "residual": residual, "km_adj": km_adj,

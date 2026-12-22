@@ -1102,6 +1102,14 @@ def parse_retail_programs(pdf_content: bytes, start_page: int, end_page: int) ->
     return programs
 
 
+# Noms des colonnes de la page « Lease Program Incentive Landscape », tels qu'écrits dans le PDF.
+LEASE_CASH_NAMES = {
+    'lease_cash': 'Lease Cash',
+    'standard_rate_lease_cash': 'SCI Standard Rate Lease Cash',
+    'alt_lease_cash': 'Alternative Lease Cash',
+}
+
+
 def parse_sci_lease(pdf_content: bytes, start_page: int, end_page: int) -> Dict:
     """Taux de location SCI : {'vehicles_<année>': [...]} pour chaque
     année-modèle du PDF. 'vehicles_2026' et 'vehicles_2025' sont toujours
@@ -1134,6 +1142,11 @@ def parse_sci_lease(pdf_content: bytes, start_page: int, end_page: int) -> Dict:
             named = bonus_program(rules, _brand_of(row['name']), page['model_year'], bonus, loyalty)
             if named:
                 vehicle['loyalty_bonus_cash_program' if loyalty else 'bonus_cash_program'] = named
+            # Numéro de programme de chaque Lease Cash, tel qu'écrit au-dessus de sa colonne.
+            for key, name in LEASE_CASH_NAMES.items():
+                code = (page.get('codes') or {}).get(key)
+                if code and vehicle.get(key):
+                    vehicle[f'{key}_program'] = {'code': code, 'name': name}
             target.append(vehicle)
     logger.info("[SCIParser] Lecture par position : "
                 + ", ".join(f"{key}={len(value)}" for key, value in sorted(lease.items())))

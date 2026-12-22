@@ -366,3 +366,53 @@ def test_invoice_code_wins_over_the_site_code():
     car = {"brand": "Jeep", "model": "Wrangler 4-Door", "trim": "Sport S", "year": 2026, "model_code": "JLJL72"}
     assert _vehicle_for_matching(car, [])["code"] == "JLJL72"
     assert _vehicle_for_matching({**car, "invoice_code": "JLJL74"}, [])["code"] == "JLJL74"
+
+
+# === Vrais noms et numéros de programme (Daniel, 22 déc. 2026) ===
+
+def _named_build(rate_extra=None, program_extra=None):
+    rates = json.loads(json.dumps(RATES))
+    rates["vehicles_2027"][2].update({"lease_cash": 2500, **(rate_extra or {})})
+    programs = json.loads(json.dumps(PROGRAMS))
+    programs[2].update({"bonus_cash": 2000, **(program_extra or {})})
+    rows = loans.build([vehicle("46102", ("Ram", "1500", "TRX"), "trx", 90000)], programs, rates, RESIDUALS, ())["rows"]
+    return rows[0]
+
+
+def test_rebates_carry_the_program_number_and_name_of_the_pdf():
+    row = _named_build({"lease_cash_program": {"code": "262QLB", "name": "Lease Cash"}},
+                       {"bonus_cash_program": {"code": "2618H1", "name": "Holiday Bonus Cash"}})
+    assert [(r["label"], r["amount"]) for r in row["rebates"]] == [
+        ("262QLB Lease Cash", 2500), ("2618H1 Holiday Bonus Cash", 2000)]
+    d = row["details"]
+    assert d["lease_cash_lines"] == [{"label": "262QLB Lease Cash", "amount": 2500}]
+    assert d["after_tax_lines"] == [{"label": "2618H1 Holiday Bonus Cash", "amount": 2000}]
+    assert d["before_tax_lines"] == []
+    assert sum(x["amount"] for x in d["after_tax_lines"]) == d["rebates_after_tax"]
+    assert sum(x["amount"] for x in d["lease_cash_lines"]) == d["lease_cash"]
+
+
+def test_bonus_name_can_come_from_the_lease_line_and_old_deposits_keep_the_general_name():
+    row = _named_build({"bonus_cash_program": {"code": "2618H1", "name": "Holiday Bonus Cash"}})
+    assert row["rebates"][-1]["label"] == "2618H1 Holiday Bonus Cash"
+    old = _named_build()
+    assert [r["label"] for r in old["rebates"]] == ["Lease cash", "Bonus Cash du programme"]
+    assert loans.program_label({"code": "26AQLB", "name": ""}, "x") == "26AQLB"
+    assert loans.program_label(None, "Lease cash") == "Lease cash"
+
+
+def test_program_number_is_read_above_its_own_column():
+    from services.landscape_reader import _money_columns
+
+    def word(text, x, top):
+        return {"text": text, "x0": x, "x1": x + 10, "top": top}
+
+    groups = {"kind": "lease", "top": 115, "standard": [270.0, 440.0], "alternative": [510.0, 680.0]}
+    words = [word("262QLB", 336, 49),                       # titre de la page : loin de toute colonne
+             word("262QLB", 180.6, 82.6), word("261QLB", 231.7, 82.6), word("26AQLB", 473.3, 82.6),
+             word("2618", 706, 82.6), word("Bonus", 698, 69), word("Cash*", 708, 69),
+             word("BEFORE", 176.8, 131.6), word("BEFORE", 227.9, 131.6), word("BEFORE", 469.7, 131.6),
+             word("AFTER", 699.7, 131.6)]
+    columns = {c["field"]: c.get("code") for c in _money_columns(words, groups)}
+    assert columns == {"lease_cash": "262QLB", "standard_rate_lease_cash": "261QLB",
+                       "alt_lease_cash": "26AQLB", "bonus_cash": None}
