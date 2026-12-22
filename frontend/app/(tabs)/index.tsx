@@ -35,7 +35,7 @@ import { Dossier, dossierFromContact, takeQueuedDossier, takeEvalId, syncDossier
 import { newQuoteSms, plainVehicle, hasNameAndPhone } from '../../utils/quoteSms';
 import { findMatchingContact, contactChanges } from '../../utils/contactMatch';
 import { TradeInfo, tradeFacts, tradeForClient, tradeFromDossier, tradeSmsLines } from '../../utils/tradeVehicle';
-import { STAGE_COLORS, colorLabel, searchInventory, stageLabel, stockLabel } from '../../utils/vehicleCard';
+import { STAGE_COLORS, colorLabel, orderedForLabel, searchInventory, stageLabel, stockLabel } from '../../utils/vehicleCard';
 import { cashDownNote, cashDownOnSelect, defaultCashDown } from '../../utils/defaultCashDown';
 import { LanguageSelector } from '../../components/LanguageSelector';
 import { Language, saveLanguage, loadLanguage, getTranslation, TranslationKeys } from '../../utils/i18n';
@@ -3108,6 +3108,11 @@ export default function HomeScreen() {
                             {stageLabel(vehicle, lang)!.text}
                           </Text>
                         )}
+                        {orderedForLabel(vehicle, lang) !== '' && (
+                          <Text style={[styles.inventoryVin, { color: '#FFB347' }]} numberOfLines={1}>
+                            {orderedForLabel(vehicle, lang)}
+                          </Text>
+                        )}
                         <Text style={styles.inventoryModel}>
                           {vehicle.year} {vehicle.model}
                         </Text>
@@ -3194,6 +3199,11 @@ export default function HomeScreen() {
                   {(colorLabel(selectedInventory) !== '' || stageLabel(selectedInventory, lang)) && (
                     <Text style={styles.selectedInventoryVin}>
                       {[colorLabel(selectedInventory), stageLabel(selectedInventory, lang)?.text].filter(Boolean).join(' · ')}
+                    </Text>
+                  )}
+                  {orderedForLabel(selectedInventory, lang) !== '' && (
+                    <Text style={[styles.selectedInventoryVin, { color: '#FFB347' }]}>
+                      {orderedForLabel(selectedInventory, lang)}
                     </Text>
                   )}
                   {selectedInventory.vin && (
