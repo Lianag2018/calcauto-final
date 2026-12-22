@@ -26,6 +26,9 @@ from typing import Dict, List, Optional
 RATE_RE = re.compile(r"^\d{1,2}\.\d{1,2}%$")
 MONEY_RE = re.compile(r"^\$\d[\d,]*$")
 TERM_RE = re.compile(r"^(\d\d)M$")
+# Numéro de programme écrit au-dessus d'une colonne de montants (« 262QLB », « 26AQLB »).
+CODE_RE = re.compile(r"^(?=.*[A-Z])\d{2}[0-9A-Z]{4}$")
+_CODE_REACH = 12.0      # points : écart toléré entre un numéro de programme et sa colonne
 YEAR_RE = re.compile(r"\b(20\d\d)\s+(?:MODELS?\b|MODEL\s+YEAR)", re.IGNORECASE)
 
 FINANCE_TERMS = [36, 48, 60, 72, 84, 96]
@@ -107,8 +110,14 @@ def _money_columns(words: List[dict], groups: dict) -> List[dict]:
         if any(c["field"] == field for c in columns):
             field = "delivery_credit" if field == "bonus_cash" else "bonus_cash"
         columns.append({"field": field, "x": word["x0"], "tax": word["text"].lower()})
+    # Numéro de programme de chaque colonne (Daniel, 22 déc. 2026 : « les bons noms et numéros de
+    # programme, pas des noms universels »). Lu par position, juste au-dessus de BEFORE / AFTER TAX.
+    codes = [w for w in words if w["top"] < row_top and CODE_RE.match(w["text"])]
     for col in columns:
         col["table_top"] = row_top
+        near = [w for w in codes if abs(w["x0"] - col["x"]) <= _CODE_REACH]
+        if near:
+            col["code"] = max(near, key=lambda w: w["top"])["text"]
     return columns
 
 
@@ -290,6 +299,7 @@ def read_landscape_page(page) -> Optional[dict]:
 
     return {"kind": groups["kind"], "model_year": model_year, "rows": rows,
             "expected_rows": expected, "columns": [c["field"] for c in columns],
+            "codes": {c["field"]: c["code"] for c in columns if c.get("code")},
             "problems": problems}
 
 

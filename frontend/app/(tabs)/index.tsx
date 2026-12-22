@@ -45,7 +45,7 @@ import enTranslations from '../../locales/en.json';
 // Logique de calcul extraite
 import { useCalculator, resolveBonus, offersOf, offerKey, checkedOffersTotal, getRateForTerm, formatCurrency, formatCurrencyDecimal } from '../../hooks/useCalculator';
 import { 
-  computeLeasePayment, computeLeaseForGrid, leaseCashFor, 
+  computeLeasePayment, computeLeaseForGrid, leaseCashFor, leaseCashLabel, standardRateCashLabel, 
   findResidualVehicle, findRateEntry, getKmAdjustment, residualCandidates,
   extraKmReduction, HIGH_KM_OPTIONS,
   LeaseInputs 
@@ -1877,7 +1877,7 @@ export default function HomeScreen() {
         <div class="card-sub">${F ? 'Location' : 'Lease'} ${leaseTerm} ${mo}</div>
         <div class="pay">${fmt2(perFreqBeforeTax(o))} $<small>${paymentLabel.toLowerCase()}, ${F ? 'avant taxes' : 'before tax'}</small></div>
         <table class="mini">
-          ${row('Lease Cash', cash > 0 ? '−' + fmt(cash) + ' $' : '0 $', cash > 0 ? 'good' : '')}
+          ${row(leaseCashLabel(leaseRateEntry, key, stdRateCashChecked), cash > 0 ? '−' + fmt(cash) + ' $' : '0 $', cash > 0 ? 'good' : '')}
           ${leaseResult.offersBeforeTax > 0 ? row(F ? 'Promos avant taxes' : 'Before-tax offers', '−' + fmt(leaseResult.offersBeforeTax) + ' $', 'good') : ''}
           ${row(F ? 'Taux' : 'Rate', o.rate + ' %')}
           ${row('TPS + TVQ', fmt2(taxPerFreq(o.tpsOnPayment) + taxPerFreq(o.tvqOnPayment)) + ' $')}
@@ -2852,7 +2852,7 @@ export default function HomeScreen() {
                     >
                       <Ionicons name={stdRateCashChecked ? 'checkbox' : 'square-outline'} size={18} color="#f0d879" />
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.rebateLabelBonus}>SCI Standard Rate Lease Cash — 261QLB ({t.results.beforeTax}):</Text>
+                        <Text style={styles.rebateLabelBonus}>{standardRateCashLabel(leaseRateEntry)} ({t.results.beforeTax}):</Text>
                         <Text style={{ color: '#9aa3b1', fontSize: 11 }}>
                           {lang === 'fr' ? 'Location au taux standard seulement, s\'ajoute au Lease Cash' : 'Standard-rate lease only, stacks with Lease Cash'}
                         </Text>
@@ -4120,7 +4120,7 @@ export default function HomeScreen() {
                             </View>
                             {leaseResult.standard.leaseCash - leaseResult.offersBeforeTax > 0 && (
                               <View style={styles.leaseCardDetail}>
-                                <Text style={styles.leaseCardDetailLabel}>Lease Cash:</Text>
+                                <Text style={styles.leaseCardDetailLabel}>{leaseCashLabel(leaseRateEntry, 'standard', stdRateCashChecked)}:</Text>
                                 <Text style={styles.leaseCardDetailValue}>{formatCurrency(leaseResult.standard.leaseCash - leaseResult.offersBeforeTax)}</Text>
                               </View>
                             )}
@@ -4188,7 +4188,7 @@ export default function HomeScreen() {
                               )}
                             </View>
                             <View style={styles.leaseCardDetail}>
-                              <Text style={styles.leaseCardDetailLabel}>Lease Cash:</Text>
+                              <Text style={styles.leaseCardDetailLabel}>{leaseCashLabel(leaseRateEntry, 'alternative')}:</Text>
                               <Text style={styles.leaseCardDetailValue}>{formatCurrency(leaseResult.alternative.leaseCash - leaseResult.offersBeforeTax)}</Text>
                             </View>
                             {leaseResult.offersBeforeTax > 0 && (
@@ -4371,7 +4371,7 @@ export default function HomeScreen() {
                             </View>
                             {bestLeaseOption.leaseCash - (leaseResult?.offersBeforeTax || 0) > 0 && (
                               <View style={styles.bestLeaseRow}>
-                                <Text style={styles.bestLeaseLabel}>Lease Cash:</Text>
+                                <Text style={styles.bestLeaseLabel}>{leaseCashLabel(leaseRateEntry, bestLeaseOption.option === 'alternative' ? 'alternative' : 'standard', stdRateCashChecked)}:</Text>
                                 <Text style={styles.bestLeaseValue}>{formatCurrency(bestLeaseOption.leaseCash - (leaseResult?.offersBeforeTax || 0))}</Text>
                               </View>
                             )}

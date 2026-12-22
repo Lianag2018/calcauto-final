@@ -123,6 +123,30 @@ export function leaseCashFor(rateEntry: any, option: 'standard' | 'alternative',
   return (rateEntry.lease_cash || 0) + (withStandardRateCash ? (rateEntry.standard_rate_lease_cash || 0) : 0);
 }
 
+/** « Lease Cash — 262QLB » : nom et numéro du programme lus dans le PDF du mois ; sans numéro, le nom seul. */
+function programName(program: any, fallback: string): string {
+  const code = String(program?.code || '').trim();
+  return code ? `${String(program?.name || '').trim() || fallback} — ${code}` : fallback;
+}
+
+/** Nom du Lease Cash du taux standard, offert en case à cocher. Le numéro vient du PDF, jamais du code. */
+export function standardRateCashLabel(rateEntry: any): string {
+  return programName(rateEntry?.standard_rate_lease_cash_program, 'SCI Standard Rate Lease Cash');
+}
+
+/**
+ * Nom du rabais de location compté par `leaseCashFor`, avec le numéro de chaque programme
+ * (Daniel, 22 déc. 2026 : « les bons noms et numéros de programme, pas des noms universels »).
+ */
+export function leaseCashLabel(rateEntry: any, option: 'standard' | 'alternative', withStandardRateCash = true): string {
+  if (!rateEntry) return 'Lease Cash';
+  if (option === 'alternative') return programName(rateEntry.alt_lease_cash_program, 'Lease Cash');
+  const names: string[] = [];
+  if (rateEntry.lease_cash) names.push(programName(rateEntry.lease_cash_program, 'Lease Cash'));
+  if (withStandardRateCash && rateEntry.standard_rate_lease_cash) names.push(standardRateCashLabel(rateEntry));
+  return names.join(' + ') || 'Lease Cash';
+}
+
 /** 4. Valeur résiduelle = PDSF × (% résiduel ajusté / 100), moins le redressement de kilométrage élevé */
 export function computeResidual(pdsf: number, adjustedResidualPct: number, kmPerYear?: number, term: number = 0): number {
   return pdsf * (adjustedResidualPct / 100) - extraKmReduction(kmPerYear, term);
