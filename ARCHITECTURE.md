@@ -594,6 +594,8 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   se coche pour chaque produit où le PDF l'offre, même sans rabais de la concession.
   Un véhicule sans prix n'affiche aucun paiement.
   **Calculateur** : jamais avec le taux réduit en location (`rebateForRate`).
+- **Écran d'import : bonis visibles** (21 déc. 2026) : `auto_detect_pages` rend aussi `other_sections` (bonis, fidélité, règles,
+  lues à chaque import) ; l'aperçu résume les bonis trouvés (`frontend/utils/importBonuses.ts`, FR/EN) avant la sauvegarde.
 - **Programme manquant** (21 déc. 2026) : le code de la facture DealerConnect (`invoice_code`) passe avant celui du site ; le moteur des Ram 2500 à 5500 est lu au 8e caractère du NIV (L diesel, J essence :
   `program_matching.heavy_ram_engine`), ce qui départage les lignes Gas et Diesel. Plusieurs lignes possibles au même résultat
   (Compass North, avec ou sans Altitude) = calcul montré ; résultats différents = lignes nommées, rien de choisi. Ram 2500/3500 :
