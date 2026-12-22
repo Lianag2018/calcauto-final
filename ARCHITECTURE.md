@@ -604,6 +604,9 @@ personnel relie suit, sauf admin, demo ou autre concession. Ses sessions CalcAut
   et refuse un numéro déjà porté par un autre véhicule ; `_add_dealerconnect` le pose sur la fiche (`stock_pending` faux,
   `stock_assigned` vrai), donc l'inventaire, le calculateur et Loans le cherchent par ce numéro. Quand le site affiche le
   véhicule, sa fiche remplace la fiche DealerConnect comme avant. Un numéro vide retire la saisie.
+  Les deux Inventaires communiquent : eTradeValue lit et écrit la même liste par `POST /api/etv/stock-numbers`
+  (signature `stocknum:` avec `CALCAUTO_LINK_SECRET`, `services/etv_stock_numbers.py`, directeur ou admin seulement ;
+  `stock_number_rows` et `assign_stock_number` de `routers/inventory.py` servent les deux côtés).
 - **Commandé pour** (22 déc. 2026) : la liste DealerConnect peut porter `ordered_for`, le nom du client inscrit sur le
   véhicule. Il est gardé dans `dealerconnect_vehicles`, recopié sur la fiche (`dealerconnect_inventory.cards` et `attach`) et
   affiché « Commandé pour : … / Ordered for: … » (`utils/vehicleCard.orderedForLabel`). Il ne retire jamais le véhicule de
