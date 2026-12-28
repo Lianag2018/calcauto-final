@@ -427,3 +427,38 @@ def test_program_number_is_read_above_its_own_column():
     columns = {c["field"]: c.get("code") for c in _money_columns(words, groups)}
     assert columns == {"lease_cash": "262QLB", "standard_rate_lease_cash": "261QLB",
                        "alt_lease_cash": "26AQLB", "bonus_cash": None}
+
+
+def test_daily_run_reads_the_invoices_so_a_truck_not_yet_on_the_site_has_its_price(monkeypatch):
+    """Stock 47038 (Daniel, 28 déc. 2026) : numéro tapé à la main, pas encore sur le site, « Prix 0 $ ».
+    Le calcul du jour tournait sans nom de compte : la lecture des factures était refusée sans bruit."""
+    import asyncio
+    from services import dealerconnect_inventory as dc, etv_link, etv_loans, invoice_costs, stock_numbers
+    from services.shared_inventory import SHARED_OWNER, calc_price
+
+    class Users:
+        async def find_one(self, *_a, **_k):
+            return None
+
+    class Db:
+        users = Users()
+
+    monkeypatch.setenv("CALCAUTO_LINK_SECRET", "s" * 40)
+    for settings in ({"_id": "kennebec"}, {"_id": "kennebec", "username": "martin"}):
+        user = asyncio.run(etv_loans._user_for(Db(), settings))
+        assert user["etv_username"] == (settings.get("username") or "admin") and user["etv_role"] == "admin"
+        assert etv_link.dossiers_request(user)["params"]["dealer"] == "kennebec"   # plus de refus silencieux
+        assert invoice_costs.may_see(user)
+
+    vin = "3C6UR5TL0VG417099"
+    found = {vin: {"vin": vin, "msrp": 128095, "cost": 1, "year": 2027, "model_code": "DJ7X91", "stage": "en_stock"}}
+    rows = invoice_costs.complete([{"vin": vin, "year": 2027, "model_code": "DJ7X91", "stage": "en_stock"}], found)
+    cards = dc.cards(rows, [], SHARED_OWNER, {})
+    stock_numbers.apply(cards, {vin: "47038"})
+    card = {**cards[0], **calc_price(cards[0])}
+    row = loans.build([card], PROGRAMS, RATES, RESIDUALS, (), shared_owner=SHARED_OWNER)["rows"][0]
+    assert (row["stock"], row["price"], row["price_confirmed"]) == ("47038", 128095, True)
+    assert "Prix du véhicule manquant" not in (row.get("issue") or "")
+
+    without = dc.cards(invoice_costs.complete([{"vin": vin, "year": 2027}], {}), [], SHARED_OWNER, {})
+    assert without[0]["pdsf"] == 0      # sans la facture, c'était bien 0 $

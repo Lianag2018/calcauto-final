@@ -653,6 +653,7 @@ la Fiat 500e, puis recalcul). Rien n'est envoye a personne.
   les 30 min (`etv_loans.watch`, lancee au demarrage) ; si le serveur dormait, la prochaine ouverture de la
   page lance le calcul manque. Resultat garde par concession dans `loans_snapshots` ; reglages (compte qui
   a ouvert la page, marques, rabais ajoutes) dans `loans_settings`.
+- **Factures lues aussi par le calcul du jour** (28 déc. 2026, stock 47038) : le calcul sans personne (`etv_loans._user_for`) porte toujours un nom de compte (celui qui a ouvert la page, sinon `admin`), sinon `invoice_costs.invoices` était refusé sans bruit. Un véhicule de DealerConnect pas encore sur le site (numéro de stock tapé à la main) part donc du PDSF de sa facture ; le rabais de la concession reste à 0 tant que le site ne l'affiche pas. eTradeValue revérifie le compte.
 - **Essais** : `tests/test_loans.py`.
 
 ### Vue « Mon equipe » d'eTradeValue : lecture des calculs d'une concession (3 dec. 2026)

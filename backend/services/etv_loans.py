@@ -132,6 +132,13 @@ async def _user_for(db, settings: Dict[str, Any]) -> Dict[str, Any]:
         user = await db.users.find_one({"etv_link_key": email}) or await db.users.find_one({"email": email})
     if not user or str(user.get("dealer_slug") or dealer).lower() != dealer:
         user = {"id": f"loans-{dealer}", "dealer_slug": dealer, "etv_role": "admin"}
+    if not str(user.get("etv_username") or "").strip() or not user.get("etv_role"):
+        # Le calcul du jour tourne sans personne : sans nom de compte, la lecture des factures
+        # (PDSF, code de modèle) était refusée sans bruit et un véhicule arrivé mais pas encore
+        # sur le site restait à 0 $ (stock 47038, Daniel, 28 déc. 2026). eTradeValue revérifie
+        # que ce compte existe et est actif dans la concession.
+        user = {**user, "etv_username": str(user.get("etv_username") or username or "admin").strip() or "admin",
+                "etv_role": user.get("etv_role") or "admin"}
     if settings.get("brands"):
         user = {**user, "etv_brands": settings["brands"]}
     return user
