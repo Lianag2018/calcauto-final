@@ -93,6 +93,13 @@ Qui parle a quel serveur (verifie le 20 novembre 2026) :
 - Un seul lancement a la fois ; apres un echec, pas de nouvel essai avant 3 h.
 - Journal : `~/.dgauto-agent/taq/planif.out.log` ; rapports : `~/.dgauto-agent/taq/rapports/`.
 - La cle de veille est lue au trousseau du Mac ; le serveur n'en garde que l'empreinte.
+- Versions absentes du guide PDF (28 dec. 2026) : une version que TAQ offre avec le programme du mois en cours, lue
+  sur ses 9 termes, part marquee `taq_only` ; le serveur l'ajoute au guide servi (`services/residual_overrides.py`),
+  dans `/api/sci/residuals` et `/api/sci/vehicle-hierarchy`. Jamais un programme d'un autre mois. Une version
+  douteuse est laissee de cote seule (`added_refused`) ; plus de 40 ajouts font refuser le releve.
+- Le releve vaut aussi pour un guide recopie du meme mois (« Janvier 2027 (copié de Décembre 2026) »).
+- Limite : l'ajout donne le residuel seulement. Sans ligne de programme (taux, rabais) pour la version, le
+  calculateur ne peut pas en tirer un paiement (Durango R/T 2026).
 - Les codes de modele et couleurs DealerConnect ne sont pas encore automatiques.
 
 Cible : un depot, un serveur, un ecran, une base, multi-concession (rien de fige a

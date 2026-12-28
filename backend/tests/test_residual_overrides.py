@@ -121,3 +121,55 @@ def test_releve_qui_retire_la_moitie_des_versions_est_refuse():
     shrunk = _update(g); shrunk["vehicles"] = shrunk["vehicles"][:25]
     out, problems, _ = validate_update(shrunk, g, previous)
     assert out is None and any("retire trop" in p for p in problems)
+
+
+# ───────── versions offertes par TAQ et absentes du guide PDF (Durango R/T 2026, 28 déc. 2026) ─────────
+def _extra(guide, **over):
+    return {"brand": "Ram", "model_year": 2027, "model_name": "1500", "trim": "R/T", "body_style": "Crew",
+            "residual_percentages": dict(guide["vehicles"][0]["residual_percentages"]), "taq_only": True, **over}
+
+
+def _with(guide, *rows):
+    u = _update(guide)
+    u["vehicles"] += rows
+    return u
+
+
+def test_version_taq_absente_du_guide_est_acceptee_et_servie(tmp_path):
+    g = _guide()
+    out, problems, summary = validate_update(_with(g, _extra(g)), g)
+    assert not problems and summary["added"] == ["Ram 2027 1500 R/T Crew"] and out["vehicles"][-1]["taq_only"] is True
+    (tmp_path / FILENAME).write_text(json.dumps(out))
+    served = apply_overrides(_guide(), tmp_path)
+    assert len(served["vehicles"]) == 31 and served["vehicles"][-1]["trim"] == "R/T"
+    assert served["residual_overrides"] == {"source": "TAQ", "versions": 30, "added": 1}
+    # deux lectures de suite : jamais de doublon
+    assert len(apply_overrides(served, tmp_path)["vehicles"]) == 31
+
+
+def test_guide_recopie_du_mois_recoit_aussi_les_versions_taq(tmp_path):
+    g = _guide()
+    out, _, _ = validate_update(_with(g, _extra(g)), g)
+    (tmp_path / FILENAME).write_text(json.dumps(out))
+    copied = {**_guide(month="2026-12-01"), "source": "Guide - Décembre 2026 (copié de Novembre 2026)"}
+    own = {**_guide(month="2026-12-01"), "source": "Guide - Décembre 2026"}
+    assert len(apply_overrides(copied, tmp_path)["vehicles"]) == 31
+    assert len(apply_overrides(own, tmp_path)["vehicles"]) == 30      # le vrai guide du mois suivant repart à neuf
+
+
+def test_version_ajoutee_douteuse_est_ecartee_sans_bloquer_le_releve():
+    g = _guide()
+    base = g["vehicles"][0]["residual_percentages"]
+    far = _extra(g, residual_percentages={t: v - 30 for t, v in base.items()})
+    rising = _extra(g, trim="Monte", residual_percentages={**base, "60": 70})
+    partial = _extra(g, trim="Court", residual_percentages={"24": 50})
+    unnamed = _extra(g, trim="")
+    out, problems, summary = validate_update(_with(g, far, rising, partial, unnamed), g)
+    assert not problems and len(out["vehicles"]) == 30
+    assert summary["added"] == [] and len(summary["added_refused"]) == 4
+
+
+def test_trop_de_versions_hors_guide_refuse_tout():
+    g = _guide()
+    out, problems, _ = validate_update(_with(g, *[_extra(g, trim=f"N{i}") for i in range(41)]), g)
+    assert out is None and any("Trop de versions" in p for p in problems)

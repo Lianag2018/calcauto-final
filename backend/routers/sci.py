@@ -111,7 +111,7 @@ async def update_residual_overrides(payload: dict = Body(...), dry_run: bool = F
                                     x_veille_key: str = Header("")):
     """Met à jour les résiduels TAQ du mois (programme de relevé sur le Mac, ou administrateur).
 
-    Tout ou rien : le relevé est validé contre le guide du MÊME mois (versions connues, 9 termes, résiduels
+    Tout ou rien : le relevé est validé contre le guide du MÊME mois (versions connues ou marquées `taq_only`, 9 termes, résiduels
     qui descendent avec le terme, écart borné, pas de relevé plus petit de moitié). `dry_run=true` valide sans
     écrire. L'ancien fichier est gardé (`residual_overrides_taq_prev.json`) pour revenir en arrière.
     """
@@ -206,6 +206,9 @@ async def get_sci_vehicle_hierarchy():
         raise HTTPException(status_code=404, detail="Residual data not found")
     with open(residuals_path, 'r') as f:
         data = json.load(f)
+    # Même liste que /sci/residuals : les versions que TAQ a en plus du guide y sont aussi
+    from services.residual_overrides import apply_overrides
+    data = apply_overrides(data, ROOT_DIR / "data")
     
     hierarchy = {}
     for v in data.get("vehicles", []):
