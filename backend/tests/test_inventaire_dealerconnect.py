@@ -407,3 +407,40 @@ def test_un_numero_pris_ou_invalide_est_refuse(monkeypatch, stock, code):
     with pytest.raises(_HTTP) as refused:
         asyncio.run(inventory.set_stock_number(payload={"vin": vin(1), "stock_no": stock}, authorization="t"))
     assert refused.value.status_code == code
+
+
+def test_le_jumelage_numero_de_stock_et_niv_reste_stable():
+    """Daniel, 28 déc. 2026 : « quand je jumelle un numéro de stock avec un NIV, que ça reste stable »."""
+    from services import stock_numbers
+    vin, mal_lu = "3C6UR5TL0VG417099", "3C6UR5TLOVG417099"   # zéro lu comme la lettre O dans la liste
+
+    def fiche(niv):
+        return {"vin": niv, "stock_no": f"DC-{niv[-8:]}", "stock_pending": True}
+
+    # Relu autant de fois qu'on veut : même numéro, même fiche.
+    for _ in range(3):
+        cards = [fiche(vin)]
+        stock_numbers.apply(cards, {vin: "47038"})
+        assert (cards[0]["stock_no"], cards[0]["stock_pending"], cards[0]["stock_assigned"]) == ("47038", False, True)
+    # Le NIV change d'écriture entre la saisie et la lecture suivante : le numéro suit quand même.
+    for saisi, lu in ((mal_lu, vin), (vin, mal_lu), (vin.lower(), vin)):
+        cards = [fiche(lu)]
+        stock_numbers.apply(cards, {saisi: "47038"})
+        assert cards[0]["stock_no"] == "47038"
+    # Deux saisies qui finissent pareil : on ne devine pas, le NIV exact seulement.
+    autre = "1C6UR5TL0VG417099"
+    cards = [fiche("2C6UR5TL0VG417099")]
+    stock_numbers.apply(cards, {vin: "47038", autre: "47039"})
+    assert cards[0]["stock_pending"] is True
+    cards = [fiche(autre)]
+    stock_numbers.apply(cards, {vin: "47038", autre: "47039"})
+    assert cards[0]["stock_no"] == "47039"
+    # Un autre camion ne prend jamais le numéro.
+    cards = [fiche("3C6UR5TL0VG417104")]
+    stock_numbers.apply(cards, {vin: "47038"})
+    assert cards[0]["stock_no"] == "DC-VG417104" and cards[0]["stock_pending"] is True
+    # Le site affiche maintenant le 47038 : sa fiche remplace celle de DealerConnect, jamais deux fois le numéro.
+    cards = [fiche(vin), fiche("3C6UR5TL0VG417104")]
+    stock_numbers.apply(cards, {vin: "47038"})
+    assert [c["stock_no"] for c in stock_numbers.without_taken(cards, ["47038", None, "46096"])] == ["DC-VG417104"]
+    assert len(stock_numbers.without_taken(cards, ["46096"])) == 2
