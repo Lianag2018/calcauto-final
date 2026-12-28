@@ -36,11 +36,34 @@ def check(vin: str, stock: str, pending_vins: Iterable[str], used: Dict[str, str
     return None
 
 
+def _by_end(assigned: Dict[str, str]) -> Dict[str, str]:
+    """8 derniers caractères du NIV -> numéro, seulement quand une seule saisie finit ainsi."""
+    ends: Dict[str, List[str]] = {}
+    for vin, stock in assigned.items():
+        if len(vin) == 17:
+            ends.setdefault(vin[-8:], []).append(stock)
+    return {end: stocks[0] for end, stocks in ends.items() if len(stocks) == 1}
+
+
 def apply(cards: List[Dict[str, Any]], assigned: Dict[str, str]) -> None:
-    """Donne à chaque fiche DealerConnect le numéro saisi pour son NIV."""
+    """Donne à chaque fiche DealerConnect le numéro saisi pour son NIV.
+
+    Le jumelage tient même si le NIV de la fiche change d'écriture entre deux lectures (NIV mal lu
+    dans la liste, puis corrigé par la facture) : mêmes 8 derniers caractères, une seule saisie
+    possible (Daniel, 28 déc. 2026 : « que ça reste stable »)."""
+    assigned = {str(vin or "").upper(): stock for vin, stock in assigned.items() if stock}
+    by_end = _by_end(assigned)
     for card in cards:
-        stock = assigned.get(str(card.get("vin") or "").upper())
+        vin = str(card.get("vin") or "").upper()
+        stock = assigned.get(vin) or (by_end.get(vin[-8:]) if len(vin) == 17 else None)
         if stock and card.get("stock_pending"):
             card["stock_no"] = stock
             card["stock_pending"] = False
             card["stock_assigned"] = True  # donné à la main, pas encore sur le site
+
+
+def without_taken(cards: List[Dict[str, Any]], site_stocks: Iterable[Any]) -> List[Dict[str, Any]]:
+    """Retire la fiche DealerConnect dont le numéro tapé est maintenant porté par une fiche du site :
+    le site a pris le relais (même si son NIV est absent ou mal lu), jamais deux fiches du même numéro."""
+    taken = {str(s or "").strip().upper() for s in site_stocks} - {""}
+    return [c for c in cards if not (c.get("stock_assigned") and str(c.get("stock_no") or "").upper() in taken)]

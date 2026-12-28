@@ -654,6 +654,7 @@ la Fiat 500e, puis recalcul). Rien n'est envoye a personne.
   page lance le calcul manque. Resultat garde par concession dans `loans_snapshots` ; reglages (compte qui
   a ouvert la page, marques, rabais ajoutes) dans `loans_settings`.
 - **Factures lues aussi par le calcul du jour** (28 déc. 2026, stock 47038) : le calcul sans personne (`etv_loans._user_for`) porte toujours un nom de compte (celui qui a ouvert la page, sinon `admin`), sinon `invoice_costs.invoices` était refusé sans bruit. Un véhicule de DealerConnect pas encore sur le site (numéro de stock tapé à la main) part donc du PDSF de sa facture ; le rabais de la concession reste à 0 tant que le site ne l'affiche pas. eTradeValue revérifie le compte.
+- **Jumelage numéro de stock et NIV stable** (28 déc. 2026, Daniel) : `stock_numbers.apply` retrouve le numéro tapé par le NIV exact, sinon par ses 8 derniers caractères quand une seule saisie finit ainsi (NIV mal lu dans la liste puis corrigé par la facture) ; `stock_numbers.without_taken` retire la fiche DealerConnect dont le numéro tapé est maintenant porté par une fiche du site, donc jamais deux fiches du même numéro. La saisie reste dans `stock_numbers` (par NIV) tant qu'on ne l'efface pas ; le site fait toujours foi dès qu'il affiche le véhicule. Essai : `test_le_jumelage_numero_de_stock_et_niv_reste_stable`.
 - **Essais** : `tests/test_loans.py`.
 
 ### Vue « Mon equipe » d'eTradeValue : lecture des calculs d'une concession (3 dec. 2026)

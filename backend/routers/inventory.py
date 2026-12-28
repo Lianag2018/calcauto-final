@@ -162,6 +162,7 @@ async def _add_dealerconnect(vehicles: List[Dict[str, Any]], user: Dict[str, Any
     new_cards = dc.cards(rows, known, SHARED_OWNER, await _reference_codes())
     # Numéro de stock tapé à la main pour un NIV que le site n'affiche pas encore (22 déc.).
     stock_numbers.apply(new_cards, await _assigned_stock_numbers())
+    new_cards = stock_numbers.without_taken(new_cards, [v.get("stock_no") for v in vehicles])
     if year:
         new_cards = [c for c in new_cards if c.get("year") == year]
     if brand:
