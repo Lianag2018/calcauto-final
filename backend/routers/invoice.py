@@ -1281,10 +1281,10 @@ Retourne UNIQUEMENT un JSON valide (pas de markdown, pas de commentaires):
 }}"""
                         
                         gpt_response = client.chat.completions.create(
-                            model="gpt-4o",
+                            model="gpt-6-luna",
                             messages=[{"role": "user", "content": gpt_prompt}],
                             temperature=0.0,
-                            max_tokens=2000,
+                            extra_body={"reasoning_effort": "none", "max_completion_tokens": 2000},
                         )
                         
                         raw_json = gpt_response.choices[0].message.content.strip()
