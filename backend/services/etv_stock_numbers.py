@@ -16,6 +16,9 @@ from services.etv_link import LinkError, link_secret, sign
 SKEW_SECONDS = 300
 DEALER_RE = r"[a-z0-9][a-z0-9-]{0,60}"
 MANAGER_ROLES = ("admin", "directeur")
+# 30 déc. 2026 : la liste remplit l'Inventaire d'eTradeValue pour tout le personnel (véhicules
+# DealerConnect hors site, « Commandé pour »). Donner un numéro reste au directeur et à l'admin.
+READER_ROLES = MANAGER_ROLES + ("conseiller",)
 
 
 def verify(raw: bytes, timestamp, signature, now=None) -> dict:
@@ -42,7 +45,7 @@ def verify(raw: bytes, timestamp, signature, now=None) -> dict:
     username = str(data.get("username") or "").strip()[:80]
     if not re.fullmatch(DEALER_RE, dealer) or action not in ("list", "set") or not username:
         raise LinkError(400, "Demande invalide.")
-    if role not in MANAGER_ROLES:
+    if role not in (READER_ROLES if action == "list" else MANAGER_ROLES):
         raise LinkError(403, "Réservé à un administrateur ou un directeur.")
     return {"dealer": dealer, "action": action, "role": role, "username": username,
             "vin": str(data.get("vin") or "")[:20], "stock_no": str(data.get("stock_no") or "")[:20]}
