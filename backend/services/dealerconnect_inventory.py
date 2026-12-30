@@ -172,7 +172,8 @@ def cards(rows: Iterable[Dict[str, Any]], known_vins: Iterable[str], owner_id: s
             "paint_name": row.get("paint_name") or "", "interior_name": row.get("interior_name") or "",
             "package": row.get("package") or "", "description": row.get("description") or "",
             "dc_status": row.get("status") or "", "dc_stage": row.get("stage") or INCONNU,
-            "pdsf": row.get("pdsf") or 0, "msrp": 0, "asking_price": 0, "km": 0,
+            # Le PDSF (facture, sinon liste DealerConnect) s'affiche aussi sur la fiche : l'écran lit `msrp`.
+            "pdsf": row.get("pdsf") or 0, "msrp": row.get("pdsf") or 0, "asking_price": 0, "km": 0,
             "ordered_for": row.get("ordered_for") or "",
             **_identity(row, reference),
         })
