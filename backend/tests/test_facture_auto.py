@@ -50,3 +50,35 @@ def test_le_recalcul_est_lance_apres_chaque_ecriture():
     src = inspect.getsource(inventory.assign_stock_number)
     assert src.count("_recalculer_loans(user)") == 2
     assert src.index("update_one") < src.rindex("_recalculer_loans(user)")
+
+
+def test_un_code_propre_a_l_annee_donne_marque_et_version():
+    card = dc.cards([{"vin": VIN, "year": 2027, "model_code": "WDEX75", "description": "DURANGO",
+                      "stage": "en_stock"}], [], SHARED_OWNER, {})[0]
+    assert (card["brand"], card["model"], card["trim"]) == ("Dodge", "Durango", "R/T 392")
+
+
+def test_le_forfait_precise_la_version():
+    card = dc.cards([{"vin": VIN, "year": 2027, "model_code": "WDEH75", "package": "2BH", "stage": "en_stock"}],
+                    [], SHARED_OWNER, {})[0]
+    assert card["trim"] == "GT Plus"
+
+
+def test_un_code_inconnu_garde_le_referentiel_de_base():
+    card = dc.cards([{"vin": VIN, "year": 2026, "model_code": "ZZZZ99", "description": "TRUC", "stage": "en_stock"}],
+                    [], SHARED_OWNER, {"ZZZZ99": {"brand": "Ram", "model": "Truc", "trim": "X"}})[0]
+    assert (card["brand"], card["model"], card["trim"]) == ("Ram", "Truc", "X")
+
+
+def test_le_durango_wdex75_trouve_sa_ligne_de_programme():
+    import routers.inventory as inventory
+    from services.program_matching import match_program
+    lines = [{"brand": "Dodge", "year": 2027, "model": "Durango", "trim": t} for t in (
+        "GT Hemi Plus, GT Hemi Premium", "R/T 392 Plus, R/T 392 Premium", "SRT Hellcat", "SXT, GT, GT Plus")]
+    card = dc.cards([{"vin": VIN, "year": 2027, "model_code": "WDEX75", "description": "DURANGO",
+                      "package": "29C", "stage": "en_stock"}], [], SHARED_OWNER, {})[0]
+    assert card["trim"] == "R/T 392 Plus"
+    found = match_program(inventory._vehicle_for_matching(card, []), lines)
+    assert found["certain"] and found["program"]["trim"] == "R/T 392 Plus, R/T 392 Premium"
+    before = dict(card, brand="", model="DURANGO", trim="")
+    assert match_program(inventory._vehicle_for_matching(before, []), lines)["program"] is None

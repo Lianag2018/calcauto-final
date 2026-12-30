@@ -117,7 +117,16 @@ def color_code(row: Dict[str, Any]) -> str:
 
 
 def _identity(row: Dict[str, Any], reference: Dict[str, Dict[str, Any]]) -> Dict[str, str]:
-    known = reference.get(row.get("model_code") or "") or {}
+    code = str(row.get("model_code") or "").strip().upper()
+    known = reference.get(code) or {}
+    # Un code propre à l'année-modèle (WDEX75 = Durango R/T 392 en 2027) n'est pas dans le
+    # référentiel de base : sans lui la fiche n'a ni marque ni version, donc aucun programme.
+    try:
+        from product_code_lookup import _year_entry
+        package = str(row.get("package") or "").strip().upper()
+        known = _year_entry(code, row.get("year"), [package] if package else None) or known
+    except Exception:
+        pass
     description = str(row.get("description") or "")
     return {
         "brand": str(known.get("brand") or ""),
