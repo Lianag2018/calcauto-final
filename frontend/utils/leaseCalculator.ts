@@ -333,16 +333,34 @@ export function computeLeaseForGrid(inputs: LeaseInputs): {
   coutEmprunt: number;
   leaseCash: number;
   kmPerYear: number;
+  weekly: number;
+  weeklyBeforeTax: number;
+  biweekly: number;
+  biweeklyBeforeTax: number;
 } & { kmPerYear: number } {
   const netCapCost = computeNetCapCost(inputs);
   const residualValue = computeResidual(inputs.pdsf, inputs.residualPct, inputs.kmPerYear, inputs.term);
   const { monthlyBeforeTax, financeCharge } = computePMTAdvance(netCapCost, residualValue, inputs.rate, inputs.term);
   const taxes = computePaymentTaxes(inputs, netCapCost, residualValue, monthlyBeforeTax);
   const monthly = monthlyBeforeTax + taxes.total;
+  // Même calcul que la carte du taux choisi : l'intérêt est refait sur 26 ou 52 périodes.
+  // Avant le 30 déc. 2026 la boîte « Meilleur choix » divisait le mensuel (× 12 / 52) et
+  // montrait 316,46 $ là où la carte montrait 317,15 $ pour le même terme.
+  const perPeriod = (periodsPerYear: number) => {
+    const beforeTax = computePMTAdvance(netCapCost, residualValue, inputs.rate, inputs.term, periodsPerYear).monthlyBeforeTax;
+    const tax = computePaymentTaxes(inputs, netCapCost, residualValue, beforeTax, periodsPerYear).total;
+    return { beforeTax: Math.max(0, beforeTax), afterTax: Math.max(0, beforeTax + tax) };
+  };
+  const biweekly = perPeriod(26);
+  const weekly = perPeriod(52);
 
   return {
     monthly: Math.max(0, monthly),
     monthlyBeforeTax: Math.max(0, monthlyBeforeTax),
+    weekly: weekly.afterTax,
+    weeklyBeforeTax: weekly.beforeTax,
+    biweekly: biweekly.afterTax,
+    biweeklyBeforeTax: biweekly.beforeTax,
     rate: inputs.rate,
     term: inputs.term,
     residualPct: inputs.residualPct,

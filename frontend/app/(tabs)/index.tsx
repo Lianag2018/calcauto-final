@@ -4327,10 +4327,10 @@ export default function HomeScreen() {
                                           <Text style={[styles.analysisCell, { width: 52, fontWeight: '600' }]}>{t}m</Text>
                                           <Text style={[styles.analysisCell, { width: 45, color: '#9aa3b1' }]}>{stdRow?.residualPct || altRow?.residualPct}%</Text>
                                           <Text style={[styles.analysisCell, { width: 82, color: isBestStd ? '#f0d879' : '#E65100', fontWeight: isBestStd ? '800' : '500' }]}>
-                                            {stdRow ? `${(paymentFrequency === 'weekly' ? stdRow.monthlyBeforeTax * 12/52 : paymentFrequency === 'biweekly' ? stdRow.monthlyBeforeTax * 12/26 : stdRow.monthlyBeforeTax).toFixed(0)}$` : '-'}
+                                            {stdRow ? `${(paymentFrequency === 'weekly' ? stdRow.weeklyBeforeTax : paymentFrequency === 'biweekly' ? stdRow.biweeklyBeforeTax : stdRow.monthlyBeforeTax).toFixed(0)}$` : '-'}
                                           </Text>
                                           <Text style={[styles.analysisCell, { width: 82, color: isBestAlt ? '#f0d879' : '#0277BD', fontWeight: isBestAlt ? '800' : '500' }]}>
-                                            {altRow ? `${(paymentFrequency === 'weekly' ? altRow.monthlyBeforeTax * 12/52 : paymentFrequency === 'biweekly' ? altRow.monthlyBeforeTax * 12/26 : altRow.monthlyBeforeTax).toFixed(0)}$` : '-'}
+                                            {altRow ? `${(paymentFrequency === 'weekly' ? altRow.weeklyBeforeTax : paymentFrequency === 'biweekly' ? altRow.biweeklyBeforeTax : altRow.monthlyBeforeTax).toFixed(0)}$` : '-'}
                                           </Text>
                                         </TouchableOpacity>
                                       );
@@ -4399,16 +4399,16 @@ export default function HomeScreen() {
                               <Text style={[styles.bestLeaseLabel, { fontSize: 16, fontWeight: '700' }]}>{paymentFrequency === 'monthly' ? (lang === 'fr' ? 'MENSUEL' : 'MONTHLY') : paymentFrequency === 'biweekly' ? (lang === 'fr' ? 'AUX 2 SEM.' : 'BI-WEEKLY') : (lang === 'fr' ? 'HEBDO' : 'WEEKLY')}, {beforeTaxWord} :</Text>
                               <Text style={[styles.bestLeaseValue, { fontSize: 16, fontWeight: '700', color: '#e6c65a' }]}>{formatCurrencyDecimal(
                                 paymentFrequency === 'monthly' ? bestLeaseOption.monthlyBeforeTax :
-                                paymentFrequency === 'biweekly' ? bestLeaseOption.monthlyBeforeTax * 12 / 26 :
-                                bestLeaseOption.monthlyBeforeTax * 12 / 52
+                                paymentFrequency === 'biweekly' ? bestLeaseOption.biweeklyBeforeTax :
+                                bestLeaseOption.weeklyBeforeTax
                               )} / {paymentFrequency === 'monthly' ? (lang === 'fr' ? 'mois' : 'mo') : paymentFrequency === 'biweekly' ? (lang === 'fr' ? '2 sem.' : 'bi-wk') : (lang === 'fr' ? 'sem.' : 'wk')}</Text>
                             </View>
                             <View style={styles.bestLeaseRow}>
                               <Text style={[styles.bestLeaseLabel, { fontSize: 13 }]}>{taxIn} :</Text>
                               <Text style={[styles.bestLeaseValue, { fontSize: 13 }]}>{formatCurrencyDecimal(
                                 paymentFrequency === 'monthly' ? bestLeaseOption.monthly :
-                                paymentFrequency === 'biweekly' ? bestLeaseOption.monthly * 12 / 26 :
-                                bestLeaseOption.monthly * 12 / 52
+                                paymentFrequency === 'biweekly' ? bestLeaseOption.biweekly :
+                                bestLeaseOption.weekly
                               )} / {paymentFrequency === 'monthly' ? (lang === 'fr' ? 'mois' : 'mo') : paymentFrequency === 'biweekly' ? (lang === 'fr' ? '2 sem.' : 'bi-wk') : (lang === 'fr' ? 'sem.' : 'wk')}</Text>
                             </View>
                           </View>
