@@ -53,6 +53,16 @@ def test_vendeur_ou_demande_invalide_refuses(monkeypatch, change, status):
     assert err.value.status == status
 
 
+def test_le_conseiller_lit_la_liste_mais_ne_donne_pas_de_numero(monkeypatch):
+    monkeypatch.setenv("CALCAUTO_LINK_SECRET", SECRET)
+    lu = e.verify(*_signed({**BODY, "action": "list", "role": "conseiller"}))
+    assert lu["action"] == "list" and lu["role"] == "conseiller"
+    for role in ("grossiste", "client", ""):
+        with pytest.raises(LinkError) as err:
+            e.verify(*_signed({**BODY, "action": "list", "role": role}))
+        assert err.value.status == 403
+
+
 def test_sans_cle_refuse(monkeypatch):
     monkeypatch.setenv("CALCAUTO_LINK_SECRET", "")
     with pytest.raises(LinkError):
