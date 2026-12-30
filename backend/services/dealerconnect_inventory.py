@@ -117,7 +117,16 @@ def color_code(row: Dict[str, Any]) -> str:
 
 
 def _identity(row: Dict[str, Any], reference: Dict[str, Dict[str, Any]]) -> Dict[str, str]:
-    known = reference.get(row.get("model_code") or "") or {}
+    code = str(row.get("model_code") or "").strip().upper()
+    known = reference.get(code) or {}
+    # Un code propre à l'année-modèle (WDEX75 = Durango R/T 392 en 2027) n'est pas dans le
+    # référentiel de base : sans lui la fiche n'a ni marque ni version, donc aucun programme.
+    try:
+        from product_code_lookup import _year_entry
+        package = str(row.get("package") or "").strip().upper()
+        known = _year_entry(code, row.get("year"), [package] if package else None) or known
+    except Exception:
+        pass
     description = str(row.get("description") or "")
     return {
         "brand": str(known.get("brand") or ""),
@@ -172,7 +181,8 @@ def cards(rows: Iterable[Dict[str, Any]], known_vins: Iterable[str], owner_id: s
             "paint_name": row.get("paint_name") or "", "interior_name": row.get("interior_name") or "",
             "package": row.get("package") or "", "description": row.get("description") or "",
             "dc_status": row.get("status") or "", "dc_stage": row.get("stage") or INCONNU,
-            "pdsf": row.get("pdsf") or 0, "msrp": 0, "asking_price": 0, "km": 0,
+            # Le PDSF (facture, sinon liste DealerConnect) s'affiche aussi sur la fiche : l'écran lit `msrp`.
+            "pdsf": row.get("pdsf") or 0, "msrp": row.get("pdsf") or 0, "asking_price": 0, "km": 0,
             "ordered_for": row.get("ordered_for") or "",
             **_identity(row, reference),
         })

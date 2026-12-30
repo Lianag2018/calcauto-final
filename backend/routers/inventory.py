@@ -719,6 +719,21 @@ async def stock_number_rows(user: Dict[str, Any]) -> Dict[str, Any]:
     return {"vehicles": rows, "to_fill": sum(1 for r in rows if not r["assigned"] and r["stage"] == "en_stock")}
 
 
+def _recalculer_loans(user: Dict[str, Any]) -> bool:
+    """Un numéro de stock donné ou retiré relance seul le calcul de Loans (30 déc. 2026) : plus besoin
+    de cliquer « Recalculer maintenant ». Une panne ici n'annule jamais l'enregistrement du numéro."""
+    dealer = str(user.get("dealer_slug") or "").strip().lower()
+    if not dealer:
+        return False
+    try:
+        from services import etv_loans
+        etv_loans.start(db, dealer, "Numéro de stock donné")
+        return True
+    except Exception as exc:
+        logger.warning(f"[stock] recalcul Loans non lancé: {type(exc).__name__}")
+        return False
+
+
 async def assign_stock_number(user: Dict[str, Any], vin: Any, raw_stock: Any, by: str) -> Dict[str, Any]:
     """Donne (ou retire, avec un numéro vide) le numéro de stock d'un NIV DealerConnect.
     Refusé si le numéro est déjà porté par un autre véhicule."""
@@ -726,6 +741,7 @@ async def assign_stock_number(user: Dict[str, Any], vin: Any, raw_stock: Any, by
     raw = str(raw_stock or "").strip()
     if not raw:
         await db.stock_numbers.delete_many({"owner_id": SHARED_OWNER, "vin": vin})
+        _recalculer_loans(user)
         return {"ok": True, "vin": vin, "stock_no": ""}
     stock = stock_numbers.clean_stock(raw)
     if not stock:
@@ -744,6 +760,7 @@ async def assign_stock_number(user: Dict[str, Any], vin: Any, raw_stock: Any, by
         {"owner_id": SHARED_OWNER, "vin": vin},
         {"$set": {"owner_id": SHARED_OWNER, "vin": vin, "stock_no": stock,
                   "set_by": by, "set_at": datetime.utcnow()}}, upsert=True)
+    _recalculer_loans(user)
     return {"ok": True, "vin": vin, "stock_no": stock}
 
 
